@@ -158,6 +158,8 @@ class FloatingAssistantService : Service() {
         p.addView(panelButton("Brightness -") { adjustBrightness(-30) })
         p.addView(panelButton("Focus / Do Not Disturb") { openDndSettings() })
         p.addView(panelButton("Screenshot") { screenshotNote() })
+        p.addView(panelButton("Open NX app") { runCatching { startActivity(Intent(this, com.nx.optimizer.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
+        p.addView(panelButton("Display settings (refresh rate / timeout)") { runCatching { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
         p.addView(panelButton("Close panel") { togglePanel() })
         val params = WindowManager.LayoutParams(
             (resources.displayMetrics.widthPixels * 0.78).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,

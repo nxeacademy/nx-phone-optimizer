@@ -60,10 +60,10 @@ class DashboardViewModel(app: android.app.Application) : AndroidViewModel(app) {
             while (true) {
                 val s = DeviceMetrics.snapshot(app)
                 _snap.value = s
-                repo.db.metricDao().insertMetric(com.nx.optimizer.data.local.DeviceMetricEntity(
+                repo.metrics.record(com.nx.optimizer.data.local.DeviceMetricEntity(
                     timestamp = s.timestamp, cpuPct = s.cpuPct, ramUsedPct = s.ram.usedPct,
                     storageUsedPct = s.storage.usedPct, batteryPct = s.battery.pct,
-                    batteryTempC = s.battery.tempC, thermalStatus = s.thermalStatus, healthScore = s.health))
+                    batteryTempC = s.battery.tempC, thermalStatus = s.thermalStatus, healthScore = s.health, charging = if (s.battery.charging) 1 else 0))
                 delay(intervalSec * 1000L)
             }
         }
@@ -73,6 +73,8 @@ class DashboardViewModel(app: android.app.Application) : AndroidViewModel(app) {
 @Composable
 fun DashboardScreen(open: (String) -> Unit, vm: DashboardViewModel = viewModel()) {
     val ctx = LocalContext.current
+    val showCharts by ctx.dataStore.data.map { it[androidx.datastore.preferences.core.booleanPreferencesKey("show_charts")] ?: true }.collectAsState(initial = true)
+    val showSecurity by ctx.dataStore.data.map { it[androidx.datastore.preferences.core.booleanPreferencesKey("show_security")] ?: true }.collectAsState(initial = true)
     val s by vm.snap.collectAsState()
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("NX Phone Optimizer", style = MaterialTheme.typography.headlineMedium) 
@@ -83,7 +85,6 @@ fun DashboardScreen(open: (String) -> Unit, vm: DashboardViewModel = viewModel()
                 MetricRing("Health score", "${v.health}", v.health / 100f, NxGreen)
                 MetricRing("RAM used", "${v.ram.usedPct.toInt()}%", (v.ram.usedPct / 100).toFloat(), NxCyan)
             } } }
-            val showCharts by ctx.dataStore.data.map { it[androidx.datastore.preferences.core.booleanPreferencesKey("show_charts")] ?: true }.collectAsState(initial = true)
             if (showCharts) item { DashboardHistoryChart() }
             item { NxCard {
                 Text("Optimization opportunities", fontWeight = FontWeight.SemiBold)
@@ -98,7 +99,6 @@ fun DashboardScreen(open: (String) -> Unit, vm: DashboardViewModel = viewModel()
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { open("opt_scan") }, Modifier.fillMaxWidth()) { Text("Open Optimization Scanner") }
             } }
-            val showSecurity by ctx.dataStore.data.map { it[androidx.datastore.preferences.core.booleanPreferencesKey("show_security")] ?: true }.collectAsState(initial = true)
             if (showSecurity) item { DashboardSecuritySummary(open) }
             item { NxCard {
                 MetricRow("CPU usage", if (v.cpuPct >= 0) String.format("%.1f%%", v.cpuPct) else "N/A")
@@ -131,6 +131,7 @@ fun BatteryScreen() {
             MetricRing("Level", "${info.pct}%", info.pct / 100f, NxGreen)
             MetricRing("Temperature", String.format("%.1f°", info.tempC), (info.tempC / 50).toFloat(), NxAmber)
         } } }
+        item { ChargingHistorySection() }
         item { NxCard {
             MetricRow("Status", info.statusText); MetricRow("Charging", if (info.charging) "Yes" else "No")
             val sticky = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
@@ -148,6 +149,25 @@ fun BatteryScreen() {
             Text("Current and design capacity are only shown when the OS exposes them; Android does not expose them on all devices.",
                 style = MaterialTheme.typography.bodySmall, color = NxMuted)
         } }
+    }
+}
+
+@Composable
+fun ChargingHistorySection() {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val metrics by app.repository.metrics.recent(200).collectAsState(initial = emptyList())
+    val chargingRuns = remember(metrics) {
+        val ordered = metrics.reversed()
+        var runs = 0; var wasCharging = false
+        for (m in ordered) { val c = m.charging == 1; if (c && !wasCharging) runs++; wasCharging = c }
+        runs to ordered.count { it.charging == 1 }
+    }
+    NxCard {
+        Text("Charging history (recorded snapshots)", fontWeight = FontWeight.SemiBold)
+        MetricRow("Charging sessions detected", chargingRuns.first.toString())
+        MetricRow("Snapshots while charging", chargingRuns.second.toString())
+        Text("Derived from the metric snapshots the dashboard records — open the dashboard to grow this history.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
     }
 }
 
@@ -302,7 +322,10 @@ fun DeviceInfoScreen() {
             val sensors = remember { sm.getSensorList(android.hardware.Sensor.TYPE_ALL) }
             MetricRow("Sensors detected", sensors.size.toString())
             Text(sensors.take(12).joinToString { it.name }, style = MaterialTheme.typography.bodySmall, color = NxMuted)
-            Text("GPU renderer string needs a live GL context; it is not guessed here.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            var gpu by remember { mutableStateOf<Pair<String, String>?>(null) }
+            LaunchedEffect(Unit) { gpu = withContext(Dispatchers.IO) { com.nx.optimizer.platform.GlInfo.query() } }
+            MetricRow("GPU renderer", gpu?.first ?: "Querying / N/A")
+            MetricRow("GPU vendor", gpu?.second?.ifBlank { "N/A" } ?: "N/A")
         }
     }
 }
@@ -515,7 +538,8 @@ fun CleanerScreen() {
                 scanning = true
                 scope.launch {
                     val roots = listOfNotNull(ctx.getExternalFilesDir(null), ctx.filesDir, ctx.cacheDir)
-                    val files = withContext(Dispatchers.IO) { com.nx.optimizer.domain.StorageScanner.scan(roots) }
+                    val files = try { withContext(Dispatchers.IO) { com.nx.optimizer.domain.StorageScanner.scan(roots) } }
+                        catch (e: Exception) { scanning = false; result = "Scan failed: ${e.message}"; return@launch }
                     scanned = files; selected = emptySet(); scanning = false
                     result = "Scanned ${files.size} files, ${Compat.formatBytes(files.sumOf { it.sizeBytes })} total."
                     app.repository.storageScans.record(com.nx.optimizer.data.local.StorageScanEntity(timestamp = System.currentTimeMillis(),
@@ -654,6 +678,17 @@ fun GamingDashboardScreen() {
     val s by vm.snap.collectAsState()
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("Gaming Dashboard")
+        val ctx = LocalContext.current
+        NxCard {
+            Text("Display refresh rate", fontWeight = FontWeight.SemiBold)
+            val disp = remember { ctx.display }
+            MetricRow("Current refresh rate", if (disp != null) "${disp.refreshRate.toInt()} Hz" else "N/A")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && disp != null) {
+                val modes = disp.supportedModes.map { "${it.physicalWidth}x${it.physicalHeight} @ ${it.refreshRate.toInt()}Hz" }.distinct()
+                Text("Supported modes: ${modes.joinToString()}", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            }
+            Text("Guidance: NX cannot change the system refresh rate (Android reserves that for Settings > Display). Pick the highest mode there for gaming; per-game modes are OEM features.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        }
         NxCard {
             if (s == null) CircularProgressIndicator() else {
                 MetricRow("CPU", if (s!!.cpuPct >= 0) String.format("%.1f%%", s!!.cpuPct) else "N/A")

@@ -73,3 +73,18 @@ object Compat {
         return String.format("%.1f %s", v, units[i])
     }
 }
+
+/** Section-5 compatibility facades: every API-level decision lives behind these named objects. */
+object AndroidVersionCompat { fun atLeast(api: Int): Boolean = Build.VERSION.SDK_INT >= api }
+object BatteryCompat { fun info(context: Context) = DeviceMetrics.battery(context) }
+object ThermalCompat {
+    fun status(context: Context): Int = DeviceMetrics.thermalStatus(context)
+    fun label(status: Int): String = Compat.thermalLabel(status)
+    val supported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+}
+object StorageCompat { fun totals() = DeviceMetrics.storage() }
+object OverlayCompat { fun canDraw(context: Context): Boolean = android.provider.Settings.canDrawOverlays(context) }
+object NotificationCompat { val runtimePermissionNeeded get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
+object PackageCompat { val visibilityRestricted get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R }
+object UsageStatsCompat { fun hasAccess(context: Context): Boolean = com.nx.optimizer.platform.UsageStatsHelper.hasUsageAccess(context) }
+object NetworkCompat { val hasTransportApi get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M }

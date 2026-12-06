@@ -32,6 +32,13 @@ jobs:
           NX_KEY_ALIAS: ${{ secrets.NX_KEY_ALIAS }}
           NX_KEY_PASSWORD: ${{ secrets.NX_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace
+      - name: Assemble release AAB
+        env:
+          NX_KEYSTORE_FILE: ${{ runner.temp }}/nx-release.jks
+          NX_KEYSTORE_PASSWORD: ${{ secrets.NX_KEYSTORE_PASSWORD }}
+          NX_KEY_ALIAS: ${{ secrets.NX_KEY_ALIAS }}
+          NX_KEY_PASSWORD: ${{ secrets.NX_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease --stacktrace
       - name: Verify APKs (apksigner + badging)
         run: |
           ls -la app/build/outputs/apk/debug/ app/build/outputs/apk/release/
@@ -45,6 +52,7 @@ jobs:
           path: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/bundle/release/app-release.aab
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

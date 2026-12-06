@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "device_metrics")
 data class DeviceMetricEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val timestamp: Long,
     val cpuPct: Double, val ramUsedPct: Double, val storageUsedPct: Double, val batteryPct: Int,
-    val batteryTempC: Double, val thermalStatus: Int, val healthScore: Int)
+    val batteryTempC: Double, val thermalStatus: Int, val healthScore: Int, val charging: Int = 0)
 
 @Entity(tableName = "benchmarks")
 data class BenchmarkEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val timestamp: Long,
@@ -78,7 +78,7 @@ data class StorageScanEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, 
 }
 
 @Database(entities = [DeviceMetricEntity::class, BenchmarkEntity::class, GameEntity::class,
-    GamingSessionEntity::class, SecurityAuditEntity::class, OptimizationEntity::class, NetworkTestEntity::class, StorageScanEntity::class], version = 2, exportSchema = false)
+    GamingSessionEntity::class, SecurityAuditEntity::class, OptimizationEntity::class, NetworkTestEntity::class, StorageScanEntity::class], version = 3, exportSchema = false)
 abstract class NxDatabase : RoomDatabase() {
     abstract fun metricDao(): MetricDao
     abstract fun benchmarkDao(): BenchmarkDao

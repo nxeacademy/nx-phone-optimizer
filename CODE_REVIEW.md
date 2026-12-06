@@ -62,3 +62,24 @@ native_tests.cpp (host, pass), AppSmokeTest (instrumentation, runs in CI emulato
 - GPU renderer string needs a live GL context; Device Info shows the honest note instead.
 - Local Gradle builds on this VM remain impossible (daemon killed under shared-cell RAM pressure);
   CI is the build of record — stated in DEVELOPMENT_STATUS.md with evidence.
+
+## Addendum — strict-order completion pass (same day, before the final single build)
+Boss ordered: complete ALL code first, build LAST. The following were completed and reviewed locally
+after the review above, with NO push/build in between:
+- Fixed the two CI-caught defects locally (private `db` access in DashboardViewModel → repository;
+  DataStore `collectAsState` hoisted out of LazyListScope into composable scope).
+- DB v3: metric snapshots record charging state; Battery screen shows charging-session history
+  derived from recorded snapshots.
+- Gaming Dashboard: real display refresh rate + supported modes (DisplayManager) with honest
+  guidance (system reserves rate changes to Settings).
+- Device Info: real GPU renderer/vendor via an offscreen EGL context (GlInfo), replacing the note.
+- Section-5 compat facades added as named objects (AndroidVersion/Battery/Thermal/Storage/Overlay/
+  Notification/Package/UsageStats/Network Compat).
+- Floating sidebar: custom shortcut buttons (Open NX app, Display settings).
+- Cleaner: scan failure now surfaces an explicit error state.
+- Instrumentation: NxDatabaseTest (in-memory Room insert/read incl. v3 charging column) added to
+  the emulator job's connectedDebugAndroidTest.
+- CI: release AAB (bundleRelease) added with the same secret-based signing.
+Local verification in this pass: C++ host tests pass (incl. aggregate), 13 pure-Kotlin JVM tests
+pass under kotlinc 2.2.21. Android/Kotlin compile + unit tests + emulator smoke are verified by the
+single CI run that follows this completed code state.
