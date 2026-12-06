@@ -58,6 +58,7 @@ import java.util.Locale
 fun NetworkScreen(vm: NetworkViewModel = viewModel()) {
     val ctx = LocalContext.current
     val conn = vm.connectivity
+    val history by vm.historyPreview.collectAsState(initial = emptyList())
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Network Diagnostics") }
         item { NxCard {
@@ -70,7 +71,6 @@ fun NetworkScreen(vm: NetworkViewModel = viewModel()) {
             MetricRow("Downstream", if (conn.downstreamKbps != null) "${conn.downstreamKbps} Kbps (reported cap)" else "N/A")
         } }
         item { WifiDiagnosticsSection() }
-        val history by vm.historyPreview.collectAsState(initial = emptyList())
         item { NxCard {
             Text("Latency test (user-triggered)", fontWeight = FontWeight.SemiBold)
             Text("Opens a TCP connection to 1.1.1.1:443 and times it. This measures connection setup to that endpoint only — NX does not claim to improve ping.", style = MaterialTheme.typography.bodySmall, color = NxMuted)

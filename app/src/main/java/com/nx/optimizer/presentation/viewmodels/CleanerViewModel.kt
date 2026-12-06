@@ -120,7 +120,6 @@ class CleanerViewModel(app: Application) : AndroidViewModel(app) {
      * zero-byte files are default-selected. Recomputed when scan/duplicates change. */
     val cleanupPlan: com.nx.optimizer.domain.CleanerPlanner.CleanupPlan?
         get() = scanned?.let { com.nx.optimizer.domain.CleanerPlanner.plan(it, dupGroups) }
-        private set
 
     /** True while [verifyDuplicates] is hashing on Dispatchers.IO. */
     var verifyingDuplicates by mutableStateOf(false)
