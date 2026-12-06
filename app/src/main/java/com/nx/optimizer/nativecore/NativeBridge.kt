@@ -17,6 +17,11 @@ object NativeBridge {
     external fun seriesStats(values: DoubleArray): DoubleArray // [count, mean, min, max, stddev, p50, p90, p95, p99]
     external fun minutesUntilTemp(temps: DoubleArray, intervalSec: Double, limitC: Double): Double // -1 = not rising/insufficient
     external fun benchmarkExtended(rounds: Int): DoubleArray   // [matrixFlops, sortsPerSec, hashMBps, memLatencyNs, memCopyMBps]
+    external fun healthBreakdown(ramUsedPct: Double, storageUsedPct: Double, batteryPct: Double, batteryTempC: Double, thermalStatus: Int): DoubleArray // [overall, memory, storage, battery, thermal]
+    external fun anomalyCount(values: DoubleArray, threshold: Double): Int  // samples with |z| >= threshold (signal_stats)
+    external fun seriesEntropy(values: DoubleArray, buckets: Int): Double   // Shannon entropy in bits of the binned series
+    external fun kernelBenchmark(rounds: Int): DoubleArray     // [primesPerSec, mandelbrotIterPerSec, crcMBps, sortStringsPerSec]
+    external fun memorySweepNs(): DoubleArray                  // ns/hop for working sets 4KB,16KB,64KB,256KB,1MB,4MB,8MB
 
     fun safeHealthScore(ram: Double, storage: Double, batt: Double, temp: Double, thermal: Int): Int =
         if (available) healthScore(ram, storage, batt, temp, thermal)

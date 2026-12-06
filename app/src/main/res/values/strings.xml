@@ -1,2 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">NX Phone Optimizer</string></resources>
+<resources>
+    <string name="app_name">NX Phone Optimizer</string>
+    <string name="shortcut_dashboard">Dashboard</string>
+    <string name="shortcut_dashboard_long">Open NX dashboard</string>
+    <string name="shortcut_games">Game Library</string>
+    <string name="shortcut_games_long">Open NX game library</string>
+</resources>

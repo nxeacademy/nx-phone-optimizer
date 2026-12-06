@@ -4,6 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -46,6 +50,9 @@ class FloatingAssistantService : Service() {
     private var statusView: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private var sessionStart = 0L
+    /** Foreground package captured at session start via UsageStats (null without usage access —
+     * then the sidebar session is timer-only and is NOT written to gaming history). */
+    private var sessionPackage: String? = null
     private var profile = "Balanced"
     private var savedBrightnessMode = -1
     private var savedBrightness = -1
@@ -75,6 +82,38 @@ class FloatingAssistantService : Service() {
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         sessionStart = System.currentTimeMillis()
+        sessionPackage = runCatching { com.nx.optimizer.platform.UsageStatsHelper.currentForegroundPackage(this) }.getOrNull()
+        // Automatic profile selection: if the foreground game has a saved NX profile,
+        // the sidebar adopts it (the Game Library editor is the source of truth).
+        val pkg = sessionPackage
+        if (pkg != null) {
+            val appRef = applicationContext as? com.nx.optimizer.NXOptimizerApp
+            if (appRef != null) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    runCatching {
+                        val saved = appRef.repository.games.all().first()
+                        val match = saved.firstOrNull { it.packageName == pkg }
+                        // Automatic profile selection (domain/GameAutoProfiler): thermal and
+                        // low-battery safety rules can override the saved profile; the status
+                        // line always says why.
+                        val snap = DeviceMetrics.snapshot(this@FloatingAssistantService)
+                        val decision = com.nx.optimizer.domain.GameAutoProfiler.decide(
+                            savedProfile = match?.profile,
+                            category = match?.category,
+                            state = com.nx.optimizer.domain.GameAutoProfiler.DeviceState(
+                                batteryPct = snap.battery.pct, batteryTempC = snap.battery.tempC,
+                                thermalStatus = maxOf(0, snap.thermalStatus), charging = snap.battery.charging))
+                        if (decision.profile != profile) {
+                            profile = decision.profile
+                            getSharedPreferences("nx_overlay", MODE_PRIVATE).edit().putString("profile", profile).apply()
+                        }
+                        if (match != null || decision.overridden) {
+                            handler.post { setStatus("Profile '${decision.profile}' — ${decision.reason}") }
+                        }
+                    }
+                }
+            }
+        }
         profile = getSharedPreferences("nx_overlay", MODE_PRIVATE).getString("profile", "Balanced") ?: "Balanced"
         buildRail()
         tick()
@@ -248,6 +287,26 @@ class FloatingAssistantService : Service() {
     }
 
     override fun onDestroy() {
+        // Record the sidebar session into gaming history when we honestly know the game:
+        // usage access granted AND a foreground package was captured at start AND the
+        // session lasted at least 30 seconds. Otherwise nothing is recorded.
+        val pkg = sessionPackage
+        val durationMs = System.currentTimeMillis() - sessionStart
+        if (pkg != null && durationMs >= 30_000L && sessionStart > 0L) {
+            val app = applicationContext as? com.nx.optimizer.NXOptimizerApp
+            val usedProfile = profile
+            val start = sessionStart
+            val end = System.currentTimeMillis()
+            if (app != null) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    runCatching {
+                        app.repository.sessions.record(
+                            com.nx.optimizer.data.local.GamingSessionEntity(
+                                packageName = pkg, startMs = start, endMs = end, profile = usedProfile))
+                    }
+                }
+            }
+        }
         handler.removeCallbacksAndMessages(null)
         // Restore brightness changed during the session.
         if (savedBrightness >= 0 && Settings.System.canWrite(this)) {

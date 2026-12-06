@@ -101,3 +101,46 @@ single CI run that follows this completed code state.
   job flaked on a degraded emulator: adb daemon + console errors in the same log; app had no FATAL).
 - Honest count: total Kotlin+C+++tests is now ~4,925 lines. Boss's ~21,000-line target is NOT yet met;
   work continues locally in further genuine-depth batches. No padding added.
+
+## Addendum 3 — Final depth completion (Boss's closing mandate, 2026-12-07 ~04:50 Dhaka)
+All work below was completed LOCALLY first (17 sub-agent workstreams + coordinator
+integration), reviewed, and only then pushed — per Boss's strict sequence.
+- C++ engine batch 2 (+1,066 lines, host tests PASS): signal_stats (autocorrelation,
+  z-score anomalies, histogram, entropy, peaks, cross-correlation), benchmark_kernels
+  (sieve/Mandelbrot/N-body/CRC32/string sort — known-answer tested), memory_patterns
+  (sequential/strided/chase/working-set sweep). JNI wired: kernelBenchmark, memorySweepNs,
+  anomalyCount, seriesEntropy, healthBreakdown — all used by Benchmark/Thermal/Dashboard UI.
+  JNI translation unit syntax-verified locally against JDK 17 headers (caught and fixed a
+  real WorkingSetPoint API mismatch before CI).
+- Platform batch 2 (+968): ProcMeminfoParser (10 tests), SensorCatalog, DisplayDiagnostics,
+  CameraInventory, AudioDiagnostics; plus TelephonyDiagnostics, ProcessMemory (own-process
+  /proc/self, wired into Device screen), AppInventory-based AppRiskScorer (documented
+  heuristic weights, 6 tests, shown in Security flagged list — never a malware verdict).
+- Domain batch 2 (+1,279, 46 tests): FileTypeInspector (magic bytes — wired into APK
+  Inspector), StorageForecaster, SessionAnalytics, HealthReportBuilder (wired as Analytics
+  TXT export), CleanerPlanner (dry-run plan wired into File Cleaner), NetworkQuality
+  (grade from recorded tests, wired into Network screen), SeriesForecaster (thermal
+  cross-check), GameAutoProfiler (safety-first automatic profile selection, wired into the
+  floating sidebar; 6 tests), DataIntegrity (wired as a Privacy Center check card).
+- Data/services (+1,474, 30 tests): BackupManager (pure-Kotlin JSON round-trip; export +
+  clear-then-restore UI in Privacy Center; FileProvider paths fixed to cover files/cache),
+  RetentionWorker (scheduled in App.onCreate), DAO completion — every DAO now has
+  prune/clearAll/count; repositories expose them; Privacy Center per-table clear uses them.
+- Architecture completion: ViewModels for ALL feature screens (Games/Cleaner/Security/
+  Storage/Battery/Network/Device/Analytics/Optimize/Overlay/Permissions + existing
+  Dashboard/Benchmark) in presentation/viewmodels/ (2,834 lines); screens render state only.
+  Charts library (presentation/charts, ChartMath 25 tests) wired into Dashboard (multi-series
+  LineChart) and Storage (DonutChart). History screen rebuilt as a unified filterable
+  timeline over all 8 tables. MonitoringService (foreground, user-toggle in Settings,
+  restored on app start from the bg_monitoring preference, 30s background floor).
+- Bugs found & fixed in this pass: gaming-session DOUBLE-INSERT (start row now updated on
+  end via @Update — missing room.Update import caught by the DaoRoundTripTest agent and
+  fixed); sidebar sessions now recorded to Room when usage access identifies the game
+  (≥30s); BenchmarkViewModel kernel/sweep members restored after a parallel edit dropped
+  them; AppSmokeTest reverted to main-thread-safe polling (waitUntilExactlyOneExists
+  crashed with LifecycleRegistry main-thread error, run 47710792797).
+- Tests on device (CI smoke job): AppSmokeTest, NavigationTest, HubNavigationTest,
+  ChartsRenderTest, ComponentsRenderTest, PrefsDeviceTest, NxDatabaseTest, DaoRoundTripTest
+  (all 8 DAOs: insert/recent/prune/clearAll/count + session update flow).
+- Line count (Kotlin + C++ + tests, wc -l): see DEVELOPMENT_STATUS.md for the final figure.
+  No padding: every file above is wired to a screen, service, JNI entry or test.

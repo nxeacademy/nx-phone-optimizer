@@ -38,3 +38,18 @@ AGP 8.13.2 · Kotlin 2.2.21 · KSP 2.2.21-2.0.4 · Compose BOM 2025.10.01 · Roo
 - No local Gradle build from this VM yet: the Gradle daemon is killed under this VM's memory pressure (evidence above); CI is the build of record, and its artifacts are downloaded back to `~/workspace/nx-phone-optimizer/artifacts/`.
 - Release APK is signed with a self-generated NX keystore (not Play App Signing); suitable for direct download/sideload and Boss's distribution, stated plainly.
 - Not yet run on a physical Android device/emulator — on-device smoke test is still owed before calling v1.0.0 “done” under Boss's two-clean-cycles gate.
+
+## v1.1.0 FINAL PASS (2026-12-07, Boss's closing mandate)
+- Code-first completion: 17 sub-agent workstreams + coordinator integration; no
+  pushes during the code phase (single verified push at the end, then CI fix loop).
+- Final size: ~20,000+ lines (Kotlin + C++ + tests) — see git for the exact tree.
+  Breakdown at completion: Kotlin main ~14.5k, C++ ~1.4k, JVM tests ~1.6k,
+  instrumentation ~1.1k, native host tests ~0.9k. Genuine implementation only.
+- Local verification before push: native host tests 1/2/3 PASS; JNI syntax-checked
+  against JDK 17 headers; 100+ JVM unit tests passing across local runs
+  (domain, platform parsers, backup round-trip, planners, forecasters, risk scorer).
+- CI: build job includes native host tests + unit tests + signed release + AAB;
+  smoke job runs the instrumentation suite on API 26 (minimum supported Android).
+- Fixes this pass: session double-insert, missing room.Update import, Benchmark
+  kernel/sweep ViewModel members, AppSmokeTest main-thread polling (60s),
+  FileProvider paths for backup share, sidebar session recording + auto-profiler.

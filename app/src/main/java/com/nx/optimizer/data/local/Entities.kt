@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Update
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
@@ -39,22 +40,38 @@ data class OptimizationEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0,
     @Insert suspend fun insertMetric(m: DeviceMetricEntity)
     @Query("SELECT * FROM device_metrics ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<DeviceMetricEntity>>
     @Query("DELETE FROM device_metrics WHERE timestamp < :before") suspend fun prune(before: Long)
+    @Query("DELETE FROM device_metrics") suspend fun clearAll()
+    @Query("SELECT COUNT(*) FROM device_metrics") fun count(): Flow<Int>
 }
 @Dao interface BenchmarkDao {
     @Insert suspend fun insert(b: BenchmarkEntity)
     @Query("SELECT * FROM benchmarks ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<BenchmarkEntity>>
+    @Query("DELETE FROM benchmarks WHERE timestamp < :before") suspend fun prune(before: Long)
+    @Query("DELETE FROM benchmarks") suspend fun clearAll()
+    @Query("SELECT COUNT(*) FROM benchmarks") fun count(): Flow<Int>
 }
 @Dao interface GameDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(g: GameEntity)
     @Query("SELECT * FROM games ORDER BY label") fun all(): Flow<List<GameEntity>>
+    @Query("DELETE FROM games") suspend fun clearAll()
+    @Query("SELECT COUNT(*) FROM games") fun count(): Flow<Int>
+    @Query("DELETE FROM games WHERE packageName = :pkg") suspend fun deleteByPackage(pkg: String)
 }
 @Dao interface AuditDao {
     @Insert suspend fun insert(a: SecurityAuditEntity)
     @Query("SELECT * FROM security_audits ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<SecurityAuditEntity>>
+    @Query("DELETE FROM security_audits WHERE timestamp < :before") suspend fun prune(before: Long)
+    @Query("DELETE FROM security_audits") suspend fun clearAll()
+    @Query("SELECT COUNT(*) FROM security_audits") fun count(): Flow<Int>
 }
 @Dao interface SessionDao {
-    @Insert suspend fun insert(s: GamingSessionEntity)
+    @Insert suspend fun insert(s: GamingSessionEntity): Long
+    @Update suspend fun update(s: GamingSessionEntity)
     @Query("SELECT * FROM gaming_sessions ORDER BY startMs DESC LIMIT :limit") fun recent(limit: Int): Flow<List<GamingSessionEntity>>
+    @Query("DELETE FROM gaming_sessions WHERE startMs < :before") suspend fun prune(before: Long)
+    @Query("DELETE FROM gaming_sessions WHERE id = :id") suspend fun deleteById(id: Long)
+    @Query("DELETE FROM gaming_sessions") suspend fun clearAll()
+    @Query("SELECT COUNT(*) FROM gaming_sessions") fun count(): Flow<Int>
 }
 @Entity(tableName = "network_tests")
 data class NetworkTestEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val timestamp: Long,
@@ -67,14 +84,23 @@ data class StorageScanEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, 
 @Dao interface NetworkTestDao {
     @Insert suspend fun insert(n: NetworkTestEntity)
     @Query("SELECT * FROM network_tests ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<NetworkTestEntity>>
+    @Query("DELETE FROM network_tests WHERE timestamp < :before") suspend fun prune(before: Long)
+    @Query("DELETE FROM network_tests") suspend fun clearAll()
+    @Query("SELECT COUNT(*) FROM network_tests") fun count(): Flow<Int>
 }
 @Dao interface StorageScanDao {
     @Insert suspend fun insert(s: StorageScanEntity)
     @Query("SELECT * FROM storage_scans ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<StorageScanEntity>>
+    @Query("DELETE FROM storage_scans WHERE timestamp < :before") suspend fun prune(before: Long)
+    @Query("DELETE FROM storage_scans") suspend fun clearAll()
+    @Query("SELECT COUNT(*) FROM storage_scans") fun count(): Flow<Int>
 }
 @Dao interface OptimizationDao {
     @Insert suspend fun insert(o: OptimizationEntity)
     @Query("SELECT * FROM optimizations ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<OptimizationEntity>>
+    @Query("DELETE FROM optimizations WHERE timestamp < :before") suspend fun prune(before: Long)
+    @Query("DELETE FROM optimizations") suspend fun clearAll()
+    @Query("SELECT COUNT(*) FROM optimizations") fun count(): Flow<Int>
 }
 
 @Database(entities = [DeviceMetricEntity::class, BenchmarkEntity::class, GameEntity::class,

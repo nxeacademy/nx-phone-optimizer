@@ -1,0 +1,64 @@
+package com.nx.optimizer
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNode
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * End-to-end hub navigation test on device: onboarding Skip -> bottom "All"
+ * tab -> module hub -> "Benchmark Center" row -> Benchmark screen -> system
+ * back -> hub again. Uses the same manual semantics-polling waitUntil pattern
+ * as AppSmokeTest / NavigationTest (never waitUntilExactlyOneExists — see the
+ * history note in AppSmokeTest).
+ */
+@RunWith(AndroidJUnit4::class)
+class HubNavigationTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun exists(text: String, substring: Boolean = false): Boolean =
+        try { rule.onNodeWithText(text, substring = substring).fetchSemanticsNode() != null } catch (e: Exception) { false }
+
+    @Test fun hubOpensBenchmarkAndBackReturnsToHub() {
+        // 1) Onboarding, then Skip to the dashboard shell.
+        rule.waitUntil(timeoutMillis = 60_000) { exists("Welcome to NX") }
+        rule.onNodeWithText("Skip").performClick()
+        rule.waitUntil(timeoutMillis = 30_000) { exists("Home") }
+
+        // 2) Bottom "All" tab opens the module hub.
+        rule.onNodeWithText("All").performClick()
+        rule.waitUntil(timeoutMillis = 30_000) { exists("All Modules (26 screens)") }
+        rule.onNodeWithText("All Modules (26 screens)").assertIsDisplayed()
+
+        // 3) Scroll the hub list to the Benchmark row (row text is
+        // "20.  Benchmark Center") and tap it.
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Benchmark Center", substring = true))
+        rule.onNodeWithText("Benchmark Center", substring = true).performClick()
+
+        // 4) Benchmark screen: its "Run benchmark" button (or the honest
+        // "Native engine unavailable" fallback label) only exists there.
+        rule.waitUntil(timeoutMillis = 30_000) { exists("Run benchmark", substring = true) || exists("Native engine unavailable") }
+        rule.onNodeWithText("Benchmark Center", substring = true).assertIsDisplayed()
+
+        // 5) System back returns to the hub. "Benchmark Center" also exists
+        // on the hub itself, so prove we left the Benchmark screen by its
+        // benchmark-only button labels disappearing; then scroll back to
+        // the top so the hub title is composed again and assert it.
+        Espresso.onBackPressed()
+        rule.waitUntil(timeoutMillis = 30_000) {
+            !exists("Run benchmark", substring = true) && !exists("Native engine unavailable") &&
+                !exists("Run extended suite", substring = true)
+        }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("All Modules (26 screens)"))
+        rule.onNodeWithText("All Modules (26 screens)").assertIsDisplayed()
+    }
+}

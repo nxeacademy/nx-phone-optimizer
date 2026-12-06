@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths><external-files-path name="exports" path="." /></paths>
+<paths>
+    <external-files-path name="exports" path="." />
+    <files-path name="backups" path="." />
+    <cache-path name="imports" path="." />
+</paths>

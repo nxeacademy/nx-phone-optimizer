@@ -17,6 +17,11 @@ jobs:
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+      - name: Native host tests (C++ engine, g++)
+        run: |
+          g++ -std=c++17 -I app/src/main/cpp/include native-tests/native_tests.cpp app/src/main/cpp/src/*.cpp -o /tmp/nt1 && /tmp/nt1
+          g++ -std=c++17 -I app/src/main/cpp/include native-tests/native_tests2.cpp app/src/main/cpp/src/signal_stats.cpp app/src/main/cpp/src/benchmark_kernels.cpp app/src/main/cpp/src/memory_patterns.cpp -o /tmp/nt2 && /tmp/nt2
+          g++ -std=c++17 -I app/src/main/cpp/include native-tests/native_tests3.cpp app/src/main/cpp/src/health_scoring.cpp app/src/main/cpp/src/statistics.cpp app/src/main/cpp/src/thermal_analyzer.cpp -o /tmp/nt3 && /tmp/nt3
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
       - name: Assemble debug APK

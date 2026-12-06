@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="dashboard"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_dashboard"
+        android:shortcutLongLabel="@string/shortcut_dashboard_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.nx.optimizer" android:targetClass="com.nx.optimizer.MainActivity">
+            <extra android:name="nx_route" android:value="dashboard" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="games"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_games"
+        android:shortcutLongLabel="@string/shortcut_games_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.nx.optimizer" android:targetClass="com.nx.optimizer.MainActivity">
+            <extra android:name="nx_route" android:value="games" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

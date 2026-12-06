@@ -55,7 +55,11 @@ fun NxApp() {
                     LaunchedEffect(Unit) {
                         delay(1200)
                         val onboarded = try { splashCtx.dataStore.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("onboarded")] ?: false } catch (e: Exception) { false }
-                        nav.navigate(if (onboarded) "dashboard" else "onboarding") { popUpTo("splash") { inclusive = true } }
+                        // Launcher shortcuts pass nx_route (dashboard/games); honoured only for
+                        // returning users — first run always goes through onboarding.
+                        val shortcutRoute = (splashCtx as? android.app.Activity)?.intent?.getStringExtra("nx_route")
+                        val dest = if (onboarded) (shortcutRoute ?: "dashboard") else "onboarding"
+                        nav.navigate(dest) { popUpTo("splash") { inclusive = true } }
                     }
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("NX PHONE OPTIMIZER", style = MaterialTheme.typography.headlineMedium)

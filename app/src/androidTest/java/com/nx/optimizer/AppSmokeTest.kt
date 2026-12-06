@@ -2,23 +2,26 @@ package com.nx.optimizer
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** On-device smoke test: app launches, splash advances to onboarding, no crash. */
+/** On-device smoke test: app launches, splash advances to onboarding, no crash.
+ * History: the original 10s waitUntil passed (run 47704387246). A switch to
+ * waitUntilExactlyOneExists (run 47710792797) failed in ~2s with
+ * "IllegalStateException: Method setCurrentState must be called on the main thread"
+ * from LifecycleRegistry — that API syncs lifecycle state off the main thread with
+ * this Compose BOM. So: manual semantics polling on the test thread (which never
+ * touches the lifecycle), with a generous 60s budget for slow TCG emulators. */
 @RunWith(AndroidJUnit4::class)
 class AppSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    @OptIn(ExperimentalTestApi::class)
     @Test fun appLaunchesToOnboarding() {
-        // TCG emulators on shared CI runners can be slow to reach first composition;
-        // 60s budget with exact-one-exists semantics (was 10s — flaked in run 47707498585).
-        rule.waitUntilExactlyOneExists(hasText("Welcome to NX"), timeoutMillis = 60_000)
+        rule.waitUntil(timeoutMillis = 60_000) {
+            try { rule.onNodeWithText("Welcome to NX").fetchSemanticsNode() != null } catch (e: Exception) { false }
+        }
         rule.onNodeWithText("Welcome to NX").assertIsDisplayed()
     }
 }

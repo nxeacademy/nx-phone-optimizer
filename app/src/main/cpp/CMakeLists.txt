@@ -10,6 +10,9 @@ add_library(nxengine SHARED
     src/benchmark_engine.cpp
     src/health_scoring.cpp
     src/statistics.cpp
+    src/signal_stats.cpp
+    src/benchmark_kernels.cpp
+    src/memory_patterns.cpp
     jni/native_bridge.cpp)
 target_include_directories(nxengine PRIVATE include)
 find_library(log-lib log)
