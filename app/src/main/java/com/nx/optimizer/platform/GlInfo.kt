@@ -5,7 +5,8 @@ import android.opengl.GLES20
 
 /** Queries the real GPU renderer/vendor strings from an offscreen EGL context. Returns null when GL is unavailable. */
 object GlInfo {
-    fun query(): Pair<String, String>? = try {
+    fun query(): Pair<String, String>? {
+        return try {
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         if (display == EGL14.EGL_NO_DISPLAY) return null
         val version = IntArray(2)
@@ -28,5 +29,6 @@ object GlInfo {
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         EGL14.eglDestroySurface(display, surface); EGL14.eglDestroyContext(display, context); EGL14.eglTerminate(display)
         if (renderer != null) renderer to (vendor ?: "") else null
-    } catch (e: Exception) { null }
+        } catch (e: Exception) { null }
+    }
 }
