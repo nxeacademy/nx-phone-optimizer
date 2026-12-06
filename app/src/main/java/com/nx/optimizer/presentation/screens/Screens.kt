@@ -170,7 +170,7 @@ fun StorageScreen() {
                             while (c.moveToNext()) { count++; if (idx >= 0) bytes += c.getLong(idx) }
                         }
                     } catch (e: Exception) { }
-                    count to bytes
+                    return count to bytes
                 }
                 listOf("Images" to totals(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI),
                     "Video" to totals(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI),
@@ -403,6 +403,7 @@ fun CleanerScreen() {
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var result by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    var dupGroups by remember { mutableStateOf<List<List<com.nx.optimizer.domain.ScannedFile>>>(emptyList()) }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("File Cleaner — scan, preview, confirm") }
         item { NxCard {
@@ -432,7 +433,6 @@ fun CleanerScreen() {
                 val dups = remember(files) { files.filter { it.sizeBytes > 0 }.groupBy { it.sizeBytes }.filterValues { it.size > 1 } }
                 MetricRow("Possible duplicate groups (same size, verify in list)", dups.size.toString(), NxAmber)
             } }
-            var dupGroups by remember(files) { mutableStateOf<List<List<com.nx.optimizer.domain.ScannedFile>>>(emptyList()) }
             item { Button(onClick = {
                 scope.launch {
                     val groups = withContext(Dispatchers.IO) { com.nx.optimizer.domain.StorageScanner.duplicates(files) }
