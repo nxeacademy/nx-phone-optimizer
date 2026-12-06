@@ -6,6 +6,7 @@
 #include "../app/src/main/cpp/include/thermal_analyzer.h"
 #include "../app/src/main/cpp/include/benchmark_engine.h"
 #include "../app/src/main/cpp/include/cpu_monitor.h"
+#include "../app/src/main/cpp/include/performance_engine.h"
 int main() {
     // Health scoring: perfect device = 100
     assert(nx::healthScore(50, 50, 80, 30, 0) == 100);
@@ -29,6 +30,12 @@ int main() {
     assert(r.floatOpsPerSec > 0 && std::isfinite(r.floatOpsPerSec));
     double mem = nx::benchmarkMemory(4 * 1024 * 1024);
     assert(mem > 0 && std::isfinite(mem));
+    // Aggregate stats: series 10,20,30 -> mean 20, min 10, max 30, stddev ~8.165
+    auto agg = nx::aggregate({10, 20, 30});
+    assert(agg.count == 3 && std::fabs(agg.mean - 20.0) < 1e-9 && agg.min == 10 && agg.max == 30);
+    assert(std::fabs(agg.stddev - 8.1649658) < 1e-6);
+    assert(nx::aggregate({}).count == 0);
     std::printf("ALL NATIVE TESTS PASSED int=%.0f float=%.0f mem=%.0f MB/s\n", r.intOpsPerSec, r.floatOpsPerSec, mem);
     return 0;
 }
+// (aggregate checks are in main2 via separate compile below)

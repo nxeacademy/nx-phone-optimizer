@@ -82,25 +82,10 @@ fun NxApp() {
                 composable("benchmark") { BenchmarkScreen() }
                 composable("analytics") { AnalyticsScreen() }
                 composable("history") { HistoryScreen() }
-                composable("notifications") {
-                    SimpleModuleScreen("Notifications", "Phase 10",
-                        "Charging-state and thermal-warning notifications. Android 13+ asks for the notification permission in-app before anything is posted; NX posts nothing without it.",
-                        listOf("No marketing notifications, ever"))
-                }
-                composable("privacy") {
-                    SimpleModuleScreen("Privacy Center", "Offline-first",
-                        "Everything is stored locally on this device. No backend, no analytics, no telemetry, no account. Internet is used only when you run a network diagnostic.",
-                        listOf("Export your reports from History/Benchmark at any time",
-                            "Delete all local data any time from Settings (full data wipe ships with the Settings phase)",
-                            "See PRIVACY.md in the project for the full policy"))
-                }
+                composable("notifications") { NotificationsScreen() }
+                composable("privacy") { PrivacyCenterScreen() }
                 composable("settings") { SettingsScreen() }
-                composable("about") {
-                    SimpleModuleScreen("About", "NX Phone Optimizer 1.0.0",
-                        "Package com.nx.optimizer · Version 1.0.0 · Android 8–16 (API 26–36) · Non-root. Kotlin + Jetpack Compose + C++17 native engine via JNI/CMake/NDK. Native engine: " +
-                            (if (NativeBridge.available) NativeBridge.engineVersion() else "unavailable on this device"),
-                        listOf("Tagline: UNLOCK YOUR DEVICE. OPTIMIZE YOUR EXPERIENCE."))
-                }
+                composable("about") { AboutScreen() }
                 composable("hub") { HubScreen(open) }
             }
         }

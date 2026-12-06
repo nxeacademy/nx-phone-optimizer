@@ -12,6 +12,7 @@ object NativeBridge {
     external fun thermalRisk(batteryTempC: Double, thermalStatus: Int): Double            // 0..1
     external fun benchmarkCpu(iterations: Int): DoubleArray   // [intOpsPerSec, floatOpsPerSec]
     external fun benchmarkMemory(sizeBytes: Int): Double      // MB/s throughput
+    external fun aggregateStats(values: DoubleArray): DoubleArray // [mean, min, max, stddev, count]
 
     fun safeHealthScore(ram: Double, storage: Double, batt: Double, temp: Double, thermal: Int): Int =
         if (available) healthScore(ram, storage, batt, temp, thermal)

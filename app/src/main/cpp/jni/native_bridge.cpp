@@ -6,6 +6,7 @@
 #include "health_scoring.h"
 #include "benchmark_engine.h"
 #include "performance_engine.h"
+#include <vector>
 
 static std::mutex gCpuMutex;
 static nx::CpuTimes gPrevCpu;
@@ -39,6 +40,16 @@ JNIEXPORT jdoubleArray JNICALL Java_com_nx_optimizer_nativecore_NativeBridge_ben
     jdoubleArray out = env->NewDoubleArray(2);
     if (out) env->SetDoubleArrayRegion(out, 0, 2, vals);
     return out;
+}
+JNIEXPORT jdoubleArray JNICALL Java_com_nx_optimizer_nativecore_NativeBridge_aggregateStats(JNIEnv *env, jobject, jdoubleArray input) {
+    jsize n = input ? env->GetArrayLength(input) : 0;
+    std::vector<double> vals;
+    if (n > 0) { vals.resize(n); env->GetDoubleArrayRegion(input, 0, n, vals.data()); }
+    nx::AggregateStats a = nx::aggregate(vals);
+    jdouble out[5] = { a.mean, a.min, a.max, a.stddev, static_cast<double>(a.count) };
+    jdoubleArray arr = env->NewDoubleArray(5);
+    if (arr) env->SetDoubleArrayRegion(arr, 0, 5, out);
+    return arr;
 }
 JNIEXPORT jdouble JNICALL Java_com_nx_optimizer_nativecore_NativeBridge_benchmarkMemory(JNIEnv *, jobject, jint sizeBytes) {
     if (sizeBytes <= 0) return 0.0;
