@@ -7,7 +7,7 @@ namespace {
 // Odd-only sieve: flags[i] corresponds to the odd number 2*i + 1.
 std::vector<char> oddSieve(uint32_t n) {
     if (n < 2) return {};
-    const size_t slots = (n - 1) / 2; // odd numbers 1,3,5,... below n (index 0 == 1)
+    const size_t slots = n / 2; // odd numbers 1,3,5,... below n (index 0 == 1); n/2, not (n-1)/2 — the latter under-allocates by one and the marking loop writes isPrime[(n-1)/2] out of bounds (found by CI + ASan)
     std::vector<char> isPrime(slots, 1);
     if (slots > 0) isPrime[0] = 0; // 1 is not prime
     const uint32_t limit = static_cast<uint32_t>(std::sqrt(static_cast<double>(n))) + 1;
