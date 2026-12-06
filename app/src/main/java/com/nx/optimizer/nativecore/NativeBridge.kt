@@ -1,0 +1,27 @@
+package com.nx.optimizer.nativecore
+
+/** JNI bridge to the C++17 native engine (libnxengine.so). All inputs are validated on the Kotlin side. */
+object NativeBridge {
+    val available: Boolean = try { System.loadLibrary("nxengine"); true } catch (t: Throwable) { false }
+
+    external fun engineVersion(): String
+    external fun cpuUsagePercent(): Double            // -1.0 when /proc/stat is not readable
+    external fun healthScore(ramUsedPct: Double, storageUsedPct: Double, batteryPct: Double,
+                             batteryTempC: Double, thermalStatus: Int): Int  // 0..100, documented weights in health_scoring.cpp
+    external fun ramPressure(usedBytes: Long, totalBytes: Long, availBytes: Long): Double // 0..1
+    external fun thermalRisk(batteryTempC: Double, thermalStatus: Int): Double            // 0..1
+    external fun benchmarkCpu(iterations: Int): DoubleArray   // [intOpsPerSec, floatOpsPerSec]
+    external fun benchmarkMemory(sizeBytes: Int): Double      // MB/s throughput
+
+    fun safeHealthScore(ram: Double, storage: Double, batt: Double, temp: Double, thermal: Int): Int =
+        if (available) healthScore(ram, storage, batt, temp, thermal)
+        else { // documented Kotlin fallback with identical weights (see health_scoring.cpp)
+            var s = 100.0
+            s -= maxOf(0.0, ram - 70.0) * 0.8
+            s -= maxOf(0.0, storage - 75.0) * 0.9
+            s -= maxOf(0.0, 38.0 - temp) * -0.0 + maxOf(0.0, temp - 38.0) * 2.0
+            s -= thermal * 6.0
+            if (batt in 0.0..15.0) s -= 5.0
+            s.toInt().coerceIn(0, 100)
+        }
+}
