@@ -21,16 +21,30 @@ jobs:
         run: ./gradlew testDebugUnitTest --stacktrace
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --stacktrace
-      - name: Verify APK
+      - name: Decode release keystore (from secret, never in repo)
+        env:
+          NX_KEYSTORE_BASE64: ${{ secrets.NX_KEYSTORE_BASE64 }}
+        run: echo "$NX_KEYSTORE_BASE64" | base64 -d > $RUNNER_TEMP/nx-release.jks
+      - name: Assemble SIGNED release APK
+        env:
+          NX_KEYSTORE_FILE: ${{ runner.temp }}/nx-release.jks
+          NX_KEYSTORE_PASSWORD: ${{ secrets.NX_KEYSTORE_PASSWORD }}
+          NX_KEY_ALIAS: ${{ secrets.NX_KEY_ALIAS }}
+          NX_KEY_PASSWORD: ${{ secrets.NX_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+      - name: Verify APKs (apksigner + badging)
         run: |
-          ls -la app/build/outputs/apk/debug/
-          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk || true
-          $ANDROID_HOME/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | head -5
-      - name: Upload APK
+          ls -la app/build/outputs/apk/debug/ app/build/outputs/apk/release/
+          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+          $ANDROID_HOME/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -4
+          sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: nx-phone-optimizer-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: nx-phone-optimizer-apks
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/debug/app-debug.apk
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

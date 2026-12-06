@@ -61,3 +61,40 @@ fun SectionTitle(text: String) {
 fun PhaseNote(phase: String, text: String) {
     NxCard { Text("Status — $phase", color = NxCyan, fontWeight = FontWeight.SemiBold); Text(text, style = MaterialTheme.typography.bodySmall, color = NxMuted) }
 }
+
+@Composable
+fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    // Glass/neon treatment beyond the reference screenshots: gradient border + layered glow.
+    Card(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(NxCyan.copy(alpha = 0.55f), NxGreen.copy(alpha = 0.25f), Color.Transparent))),
+        content = { Column(Modifier.padding(16.dp), content = content) })
+}
+
+/** Real-data line chart: plots the supplied series (e.g. recorded health/RAM history from Room). No data -> honest empty state. */
+@Composable
+fun NxLineChart(title: String, series: List<Float>, color: Color = NxCyan, modifier: Modifier = Modifier) {
+    NxCard(modifier) {
+        Text(title, fontWeight = FontWeight.SemiBold)
+        if (series.size < 2) {
+            Text("Not enough recorded data yet — charts fill in as the dashboard records real snapshots.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        } else {
+            val min = series.min(); val max = series.max(); val range = maxOf(1f, max - min)
+            Canvas(Modifier.fillMaxWidth().height(90.dp).padding(top = 8.dp)) {
+                val stepX = size.width / (series.size - 1)
+                val path = androidx.compose.ui.graphics.Path()
+                series.forEachIndexed { i, v ->
+                    val x = stepX * i; val y = size.height - ((v - min) / range) * size.height
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, color = color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(path, color = color.copy(alpha = 0.18f), style = androidx.compose.ui.graphics.drawscope.Fill)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("min ${min.toInt()}", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+                Text("latest ${series.last().toInt()}", style = MaterialTheme.typography.bodySmall, color = color)
+                Text("max ${max.toInt()}", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            }
+        }
+    }
+}

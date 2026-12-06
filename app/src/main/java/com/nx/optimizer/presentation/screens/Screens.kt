@@ -74,10 +74,11 @@ fun DashboardScreen(open: (String) -> Unit, vm: DashboardViewModel = viewModel()
                Text("UNLOCK YOUR DEVICE. OPTIMIZE YOUR EXPERIENCE.", color = NxCyan, style = MaterialTheme.typography.bodySmall) }
         if (s == null) { item { CircularProgressIndicator() } } else {
             val v = s!!
-            item { NxCard { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            item { GlassCard { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 MetricRing("Health score", "${v.health}", v.health / 100f, NxGreen)
                 MetricRing("RAM used", "${v.ram.usedPct.toInt()}%", (v.ram.usedPct / 100).toFloat(), NxCyan)
             } } }
+            item { DashboardHistoryChart() }
             item { NxCard {
                 MetricRow("CPU usage", if (v.cpuPct >= 0) String.format("%.1f%%", v.cpuPct) else "N/A")
                 MetricRow("RAM", "${Compat.formatBytes(v.ram.used)} / ${Compat.formatBytes(v.ram.total)}")
@@ -383,7 +384,15 @@ fun OverlaySettingsScreen() {
             }, Modifier.fillMaxWidth()) { Text("Grant / manage permission") }
             Button(onClick = { canOverlay = Settings.canDrawOverlays(ctx) }, Modifier.fillMaxWidth()) { Text("Re-check") }
         }
-        PhaseNote("Phase 6", "The movable bubble UI (drag, edge-snap, opacity/size controls) is implemented in the Floating Game Assistant phase; the foreground service host and permission flow are already in place.")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = {
+                if (Settings.canDrawOverlays(ctx)) {
+                    androidx.core.content.ContextCompat.startForegroundService(ctx, android.content.Intent(ctx, com.nx.optimizer.services.overlay.FloatingAssistantService::class.java))
+                }
+            }, Modifier.weight(1f)) { Text("Start sidebar") }
+            Button(onClick = { ctx.stopService(android.content.Intent(ctx, com.nx.optimizer.services.overlay.FloatingAssistantService::class.java)) }, Modifier.weight(1f)) { Text("Stop sidebar") }
+        }
+        PhaseNote("Phase 6 — pulled forward", "The floating SIDEBAR is implemented: draggable edge rail with edge-snapping and position persistence, expanding into a live panel (CPU/RAM/battery/temp/thermal + session timer) with real optimization analysis, per-game profiles, brightness control with restore-on-stop, DND/focus toggle, and an honest MediaProjection note for screenshots. Start it here after granting overlay permission.")
     }
 }
 
@@ -457,6 +466,18 @@ fun HistoryScreen() {
             Text(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(m.timestamp)), style = MaterialTheme.typography.bodySmall, color = NxMuted)
         } }
     }
+}
+
+@Composable
+fun DashboardHistoryChart() {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val metrics by app.repository.db.metricDao().recent(30).collectAsState(initial = emptyList())
+    val healthSeries = metrics.reversed().map { it.healthScore.toFloat() }
+    val ramSeries = metrics.reversed().map { it.ramUsedPct.toFloat() }
+    NxLineChart("Health score history (recorded)", healthSeries, NxGreen)
+    Spacer(Modifier.height(12.dp))
+    NxLineChart("RAM used % history (recorded)", ramSeries, NxCyan)
 }
 
 val ALL_SCREENS: List<Triple<String, String, String>> = listOf(
