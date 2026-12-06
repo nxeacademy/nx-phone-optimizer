@@ -4,11 +4,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -53,7 +51,9 @@ class HubNavigationTest {
         // on the hub itself, so prove we left the Benchmark screen by its
         // benchmark-only button labels disappearing; then scroll back to
         // the top so the hub title is composed again and assert it.
-        Espresso.onBackPressed()
+        var act: MainActivity? = null
+        rule.scenario.onActivity { act = it }
+        rule.runOnUiThread { act!!.onBackPressedDispatcher.onBackPressed() }
         rule.waitUntil(timeoutMillis = 30_000) {
             !exists("Run benchmark", substring = true) && !exists("Native engine unavailable") &&
                 !exists("Run extended suite", substring = true)
