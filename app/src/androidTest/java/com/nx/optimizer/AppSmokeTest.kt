@@ -2,6 +2,7 @@ package com.nx.optimizer
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,6 +14,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AppSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @OptIn(ExperimentalTestApi::class)
     @Test fun appLaunchesToOnboarding() {
         // TCG emulators on shared CI runners can be slow to reach first composition;
         // 60s budget with exact-one-exists semantics (was 10s — flaked in run 47707498585).
