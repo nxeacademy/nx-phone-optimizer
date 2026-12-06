@@ -64,7 +64,9 @@ class FloatingAssistantService : Service() {
         text = label; textSize = 11f; setTextColor(Color.parseColor("#F2F7FC"))
         background = bg(Color.parseColor("#182639"), 28f)
         setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(120, 120).apply { setMargins(6, 6, 6, 6) }
+        val sizePct = getSharedPreferences("nx_overlay", MODE_PRIVATE).getInt("size_pct", 100)
+        val px = (120 * sizePct / 100).coerceIn(80, 200)
+        layoutParams = LinearLayout.LayoutParams(px, px).apply { setMargins(6, 6, 6, 6) }
     }
 
     override fun onCreate() {
@@ -126,6 +128,7 @@ class FloatingAssistantService : Service() {
                 else -> false
             }
         }
+        layout.alpha = (prefs.getInt("opacity_pct", 90) / 100f).coerceIn(0.4f, 1f)
         rail = layout; railParams = params
         w.addView(layout, params)
     }
@@ -240,7 +243,8 @@ class FloatingAssistantService : Service() {
     }
 
     private fun screenshotNote() {
-        setStatus("Screenshots over other apps need a one-time MediaProjection consent in the app — open NX > Floating Assistant to grant it. Nothing is captured silently.")
+        setStatus("Opening NX — grant the one-time screenshot consent in Floating Assistant Settings. Nothing is captured silently.")
+        runCatching { startActivity(Intent(this, com.nx.optimizer.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     override fun onDestroy() {

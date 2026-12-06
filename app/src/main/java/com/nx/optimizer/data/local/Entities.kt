@@ -56,13 +56,29 @@ data class OptimizationEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0,
     @Insert suspend fun insert(s: GamingSessionEntity)
     @Query("SELECT * FROM gaming_sessions ORDER BY startMs DESC LIMIT :limit") fun recent(limit: Int): Flow<List<GamingSessionEntity>>
 }
+@Entity(tableName = "network_tests")
+data class NetworkTestEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val timestamp: Long,
+    val target: String, val latencyMs: Long, val success: Boolean)
+
+@Entity(tableName = "storage_scans")
+data class StorageScanEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val timestamp: Long,
+    val filesScanned: Int, val totalBytes: Long, val largeFiles: Int, val duplicateGroups: Int)
+
+@Dao interface NetworkTestDao {
+    @Insert suspend fun insert(n: NetworkTestEntity)
+    @Query("SELECT * FROM network_tests ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<NetworkTestEntity>>
+}
+@Dao interface StorageScanDao {
+    @Insert suspend fun insert(s: StorageScanEntity)
+    @Query("SELECT * FROM storage_scans ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<StorageScanEntity>>
+}
 @Dao interface OptimizationDao {
     @Insert suspend fun insert(o: OptimizationEntity)
     @Query("SELECT * FROM optimizations ORDER BY timestamp DESC LIMIT :limit") fun recent(limit: Int): Flow<List<OptimizationEntity>>
 }
 
 @Database(entities = [DeviceMetricEntity::class, BenchmarkEntity::class, GameEntity::class,
-    GamingSessionEntity::class, SecurityAuditEntity::class, OptimizationEntity::class], version = 1, exportSchema = false)
+    GamingSessionEntity::class, SecurityAuditEntity::class, OptimizationEntity::class, NetworkTestEntity::class, StorageScanEntity::class], version = 2, exportSchema = false)
 abstract class NxDatabase : RoomDatabase() {
     abstract fun metricDao(): MetricDao
     abstract fun benchmarkDao(): BenchmarkDao
@@ -70,4 +86,6 @@ abstract class NxDatabase : RoomDatabase() {
     abstract fun auditDao(): AuditDao
     abstract fun sessionDao(): SessionDao
     abstract fun optimizationDao(): OptimizationDao
+    abstract fun networkTestDao(): NetworkTestDao
+    abstract fun storageScanDao(): StorageScanDao
 }

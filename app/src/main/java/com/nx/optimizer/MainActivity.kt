@@ -54,36 +54,13 @@ fun NxApp() {
                         Text("NX PHONE OPTIMIZER", style = MaterialTheme.typography.headlineMedium)
                     }
                 }
-                composable("onboarding") {
-                    SimpleModuleScreen("Welcome to NX", "Phase 1",
-                        "A genuine, non-root device utility: real measurements only, no fake cleaning, no fake antivirus, no invented FPS. Data stays on your device.",
-                        listOf("Real-time dashboard with measured CPU/RAM/storage/battery/thermal data",
-                            "Safe, user-confirmed cleanup — preview before anything is deleted",
-                            "Game Mode with per-game profiles and a floating assistant",
-                            "Security audits that warn heuristically and never cry 'malware' without evidence",
-                            "Tap 'All modules' in the bottom bar to explore all 26 screens"))
-                }
+                composable("onboarding") { OnboardingScreen(open) }
                 composable("permissions") { PermissionCenterScreen() }
                 composable("dashboard") { DashboardScreen(open) }
-                composable("opt_scan") {
-                    SimpleModuleScreen("Optimization Scanner", "Phase 4",
-                        "One-tap analysis of CPU, RAM pressure, storage, battery and thermal state, with recommendations computed by the native engine from real measurements.",
-                        listOf("Storage analysis: see the Storage Manager for live totals",
-                            "Large/duplicate file detection runs in the Storage phase with hash comparison",
-                            "Cleanup is always preview-first and user-confirmed — nothing is silently deleted",
-                            "NX never kills other apps' processes or promises RAM Android cannot give back"))
-                }
-                composable("opt_results") {
-                    SimpleModuleScreen("Optimization Results", "Phase 4",
-                        "Before/after reports appear here after a scan-and-clean run, and are stored in History (Room database).",
-                        listOf("Open History from All Modules to see recorded metric snapshots"))
-                }
+                composable("opt_scan") { OptimizationScannerScreen(open) }
+                composable("opt_results") { OptimizationResultsScreen() }
                 composable("games") { GamesScreen(open) }
-                composable("game_profile") {
-                    SimpleModuleScreen("Game Profile Editor", "Phase 5",
-                        "Per-game profiles: Balanced, Performance, Battery Saver. Profiles adjust only what Android legitimately allows (shortcuts to DND, brightness, timeout) — no overclocking, no hidden system controls.",
-                        listOf("Pick a game in the Game Library, then assign its profile here in the full Phase 5 build"))
-                }
+                composable("game_profile") { GameProfileEditorScreen() }
                 composable("gaming_dash") { GamingDashboardScreen() }
                 composable("overlay_settings") { OverlaySettingsScreen() }
                 composable("security") { SecurityScreen(open) }

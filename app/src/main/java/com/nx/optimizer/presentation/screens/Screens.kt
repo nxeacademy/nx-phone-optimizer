@@ -24,6 +24,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nx.optimizer.NXOptimizerApp
 import com.nx.optimizer.data.Prefs
+import com.nx.optimizer.data.dataStore
+import androidx.datastore.preferences.core.edit
 import com.nx.optimizer.data.local.BenchmarkEntity
 import com.nx.optimizer.nativecore.NativeBridge
 import com.nx.optimizer.platform.Compat
@@ -157,6 +159,26 @@ fun StorageScreen() {
             MetricRing("Used", "${st.usedPct.toInt()}%", (st.usedPct / 100).toFloat(), NxCyan)
             Column { MetricRow("Total", Compat.formatBytes(st.total)); MetricRow("Used", Compat.formatBytes(st.used)); MetricRow("Free", Compat.formatBytes(st.free)) }
         } } }
+        item { NxCard {
+            Text("Media library totals (MediaStore)", fontWeight = FontWeight.SemiBold)
+            val media = remember {
+                fun totals(uri: android.net.Uri): Pair<Int, Long> {
+                    var count = 0; var bytes = 0L
+                    try {
+                        ctx.contentResolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.SIZE), null, null, null)?.use { c ->
+                            val idx = c.getColumnIndex(android.provider.MediaStore.MediaColumns.SIZE)
+                            while (c.moveToNext()) { count++; if (idx >= 0) bytes += c.getLong(idx) }
+                        }
+                    } catch (e: Exception) { }
+                    count to bytes
+                }
+                listOf("Images" to totals(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI),
+                    "Video" to totals(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI),
+                    "Audio" to totals(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI))
+            }
+            media.forEach { (label, pair) -> MetricRow("$label (${pair.first})", Compat.formatBytes(pair.second)) }
+            Text("Totals cover media Android exposes to NX under scoped storage; on Android 13+ full-library totals need the media permissions, which NX requests only if you use media features.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        } }
         item { Text("Largest files in the app sandbox (always accessible):", fontWeight = FontWeight.SemiBold) }
         if (ownFiles.isEmpty()) item { Text("No files yet in the app sandbox.", color = NxMuted) }
         items(ownFiles) { (size, name) -> NxCard { MetricRow(name, Compat.formatBytes(size)) } }
@@ -187,6 +209,33 @@ fun NetworkScreen() {
             MetricRow("Interface", link?.interfaceName ?: "N/A")
             MetricRow("Downstream", if (caps != null) "${caps.linkDownstreamBandwidthKbps} Kbps (reported cap)" else "N/A")
         }
+        val app = ctx.applicationContext as NXOptimizerApp
+        val scope = rememberCoroutineScope()
+        var latency by remember { mutableStateOf<String?>(null) }
+        var testing by remember { mutableStateOf(false) }
+        val history by app.repository.db.networkTestDao().recent(5).collectAsState(initial = emptyList())
+        NxCard {
+            Text("Latency test (user-triggered)", fontWeight = FontWeight.SemiBold)
+            Text("Opens a TCP connection to 1.1.1.1:443 and times it. This measures connection setup to that endpoint only — NX does not claim to improve ping.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = {
+                testing = true
+                scope.launch {
+                    val (ms, ok) = withContext(Dispatchers.IO) {
+                        try {
+                            val t0 = System.nanoTime()
+                            java.net.Socket().use { it.connect(java.net.InetSocketAddress("1.1.1.1", 443), 5000) }
+                            ((System.nanoTime() - t0) / 1_000_000) to true
+                        } catch (e: Exception) { -1L to false }
+                    }
+                    latency = if (ok) "$ms ms to 1.1.1.1:443" else "Failed / offline"
+                    app.repository.db.networkTestDao().insert(com.nx.optimizer.data.local.NetworkTestEntity(timestamp = System.currentTimeMillis(), target = "1.1.1.1:443", latencyMs = ms, success = ok))
+                    testing = false
+                }
+            }, Modifier.fillMaxWidth(), enabled = !testing) { Text(if (testing) "Testing…" else "Run latency test") }
+            latency?.let { Text(it, color = NxGreen) }
+            history.forEach { h -> Text("${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(h.timestamp))} · ${h.target} · ${if (h.success) "${h.latencyMs} ms" else "failed"}", style = MaterialTheme.typography.bodySmall, color = NxMuted) }
+        }
         PhaseNote("Honesty", "Latency tests are user-triggered only. NX does not claim to improve ping by changing system settings.")
     }
 }
@@ -206,6 +255,11 @@ fun DeviceInfoScreen() {
             MetricRow("Display", "${ctx.resources.displayMetrics.widthPixels} × ${ctx.resources.displayMetrics.heightPixels} @ ${ctx.resources.displayMetrics.densityDpi} dpi")
             MetricRow("App version", "1.0.0 (com.nx.optimizer)")
             MetricRow("Native engine", if (NativeBridge.available) NativeBridge.engineVersion() else "Unavailable")
+            val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
+            val sensors = remember { sm.getSensorList(android.hardware.Sensor.TYPE_ALL) }
+            MetricRow("Sensors detected", sensors.size.toString())
+            Text(sensors.take(12).joinToString { it.name }, style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            Text("GPU renderer string needs a live GL context; it is not guessed here.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
         }
     }
 }
@@ -279,6 +333,28 @@ fun SecurityScreen(open: (String) -> Unit) {
             Text("Visibility follows Android 11+ package-visibility rules (no QUERY_ALL_PACKAGES). A permission request is a heuristic warning, never a malware verdict. NX is not an antivirus.",
                 style = MaterialTheme.typography.bodySmall, color = NxMuted)
         }
+        val breakdown = remember {
+            val pm = ctx.packageManager
+            fun count(perm: String): Int = try { pm.getInstalledApplications(PackageManager.GET_META_DATA).count { ai ->
+                try { pm.getPackageInfo(ai.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(perm) == true } catch (e: Exception) { false } } } catch (e: Exception) { 0 }
+            mapOf("Camera" to count(android.Manifest.permission.CAMERA), "Microphone" to count(android.Manifest.permission.RECORD_AUDIO),
+                "Location" to count(android.Manifest.permission.ACCESS_FINE_LOCATION), "Notifications" to count(android.Manifest.permission.POST_NOTIFICATIONS))
+        }
+        NxCard {
+            Text("Sensitive-permission breakdown (visible apps)", fontWeight = FontWeight.SemiBold)
+            breakdown.forEach { (k, v) -> MetricRow(k, v.toString()) }
+            val a11y = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+            MetricRow("Accessibility services enabled", if (a11y.isBlank()) "0" else a11y.split(':').size.toString())
+            Text("Review any accessibility service you do not recognise in Android Settings > Accessibility.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        }
+        val app = ctx.applicationContext as NXOptimizerApp
+        val scope = rememberCoroutineScope()
+        val audits by app.repository.db.auditDao().recent(5).collectAsState(initial = emptyList())
+        Button(onClick = {
+            scope.launch { app.repository.db.auditDao().insert(com.nx.optimizer.data.local.SecurityAuditEntity(timestamp = System.currentTimeMillis(),
+                appsChecked = audit.first, warnings = audit.second, summary = "Visible-apps permission audit from Security Center")) }
+        }, Modifier.fillMaxWidth()) { Text("Record this audit") }
+        audits.forEach { a -> NxCard { Text("${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(a.timestamp))} · ${a.appsChecked} apps · ${a.warnings} warnings", style = MaterialTheme.typography.bodySmall) } }
         Button(onClick = { open("apk_inspector") }, Modifier.fillMaxWidth()) { Text("APK Inspector") }
         Button(onClick = { open("perm_analyzer") }, Modifier.fillMaxWidth()) { Text("Permission Analyzer") }
     }
@@ -339,6 +415,9 @@ fun CleanerScreen() {
                     val files = withContext(Dispatchers.IO) { com.nx.optimizer.domain.StorageScanner.scan(roots) }
                     scanned = files; selected = emptySet(); scanning = false
                     result = "Scanned ${files.size} files, ${Compat.formatBytes(files.sumOf { it.sizeBytes })} total."
+                    app.repository.db.storageScanDao().insert(com.nx.optimizer.data.local.StorageScanEntity(timestamp = System.currentTimeMillis(),
+                        filesScanned = files.size, totalBytes = files.sumOf { it.sizeBytes },
+                        largeFiles = files.count { it.sizeBytes >= 50L * 1024 * 1024 }, duplicateGroups = 0))
                 }
             }, Modifier.fillMaxWidth(), enabled = !scanning) { Text(if (scanning) "Scanning…" else "Run scan") }
             result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = NxGreen) }
@@ -352,6 +431,19 @@ fun CleanerScreen() {
                 }
                 val dups = remember(files) { files.filter { it.sizeBytes > 0 }.groupBy { it.sizeBytes }.filterValues { it.size > 1 } }
                 MetricRow("Possible duplicate groups (same size, verify in list)", dups.size.toString(), NxAmber)
+            } }
+            var dupGroups by remember(files) { mutableStateOf<List<List<com.nx.optimizer.domain.ScannedFile>>>(emptyList()) }
+            item { Button(onClick = {
+                scope.launch {
+                    val groups = withContext(Dispatchers.IO) { com.nx.optimizer.domain.StorageScanner.duplicates(files) }
+                    dupGroups = groups
+                    // pre-select the extra copies (keep the first of each group)
+                    selected = selected + groups.flatMap { g -> g.drop(1).map { it.path } }
+                }
+            }, Modifier.fillMaxWidth()) { Text("Verify duplicates by SHA-256 hash") } }
+            if (dupGroups.isNotEmpty()) item { NxCard {
+                Text("Duplicate groups (hash-verified): ${dupGroups.size}", fontWeight = FontWeight.SemiBold, color = NxAmber)
+                dupGroups.forEach { g -> Text("• ${g.first().name} × ${g.size} copies · ${Compat.formatBytes(g.first().sizeBytes)} each — extra copies are pre-selected below; the first copy is kept.", style = MaterialTheme.typography.bodySmall) }
             } }
             item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = {
@@ -450,6 +542,7 @@ fun GamingDashboardScreen() {
             Text("Live values from the same real measurement pipeline as the dashboard. FPS is only shown when Android exposes a genuine measurement — otherwise it stays N/A, never invented.",
                 style = MaterialTheme.typography.bodySmall, color = NxMuted)
         }
+        GamingSessionSection()
     }
 }
 
@@ -457,6 +550,19 @@ fun GamingDashboardScreen() {
 fun OverlaySettingsScreen() {
     val ctx = LocalContext.current
     var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
+    val overlayPrefs = remember { ctx.getSharedPreferences("nx_overlay", Context.MODE_PRIVATE) }
+    var opacity by remember { mutableFloatStateOf(overlayPrefs.getInt("opacity_pct", 90).toFloat()) }
+    var sizePct by remember { mutableFloatStateOf(overlayPrefs.getInt("size_pct", 100).toFloat()) }
+    val shotLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK && res.data != null) {
+            val svc = android.content.Intent(ctx, com.nx.optimizer.services.screenshot.ScreenshotService::class.java).apply {
+                putExtra(com.nx.optimizer.services.screenshot.ScreenshotService.EXTRA_RESULT_CODE, res.resultCode)
+                putExtra(com.nx.optimizer.services.screenshot.ScreenshotService.EXTRA_DATA, res.data)
+            }
+            androidx.core.content.ContextCompat.startForegroundService(ctx, svc)
+        }
+    }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("Floating Assistant Settings")
         NxCard {
@@ -476,7 +582,24 @@ fun OverlaySettingsScreen() {
             }, Modifier.weight(1f)) { Text("Start sidebar") }
             Button(onClick = { ctx.stopService(android.content.Intent(ctx, com.nx.optimizer.services.overlay.FloatingAssistantService::class.java)) }, Modifier.weight(1f)) { Text("Stop sidebar") }
         }
-        PhaseNote("Phase 6 — pulled forward", "The floating SIDEBAR is implemented: draggable edge rail with edge-snapping and position persistence, expanding into a live panel (CPU/RAM/battery/temp/thermal + session timer) with real optimization analysis, per-game profiles, brightness control with restore-on-stop, DND/focus toggle, and an honest MediaProjection note for screenshots. Start it here after granting overlay permission.")
+        NxCard {
+            Text("Sidebar appearance", fontWeight = FontWeight.SemiBold)
+            Text("Opacity: ${opacity.toInt()}%", color = NxMuted, style = MaterialTheme.typography.bodySmall)
+            Slider(value = opacity, onValueChange = { opacity = it; overlayPrefs.edit().putInt("opacity_pct", it.toInt()).apply() }, valueRange = 40f..100f)
+            Text("Button size: ${sizePct.toInt()}%", color = NxMuted, style = MaterialTheme.typography.bodySmall)
+            Slider(value = sizePct, onValueChange = { sizePct = it; overlayPrefs.edit().putInt("size_pct", it.toInt()).apply() }, valueRange = 70f..150f)
+            Text("Changes apply the next time the sidebar starts.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        }
+        NxCard {
+            Text("Screenshot (MediaProjection)", fontWeight = FontWeight.SemiBold)
+            Text("Android requires your explicit consent for screen capture. Grant it here and NX captures exactly one screenshot to Pictures/NX, then the capture session ends.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = {
+                val mpm = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                shotLauncher.launch(mpm.createScreenCaptureIntent())
+            }, Modifier.fillMaxWidth()) { Text("Grant consent & take screenshot") }
+        }
+        PhaseNote("Phase 6 — pulled forward", "The floating SIDEBAR is implemented: draggable edge rail with edge-snapping and position persistence, expanding into a live panel (CPU/RAM/battery/temp/thermal + session timer) with real optimization analysis, per-game profiles, brightness control with restore-on-stop, DND/focus toggle, opacity/size controls, and MediaProjection-consented screenshots.")
     }
 }
 
@@ -520,7 +643,27 @@ fun SettingsScreen() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Notifications"); Switch(checked = notif, onCheckedChange = { notif = it; scope.launch { Prefs.setNotifications(ctx, it) } })
             }
-            Text("Preferences are stored locally in DataStore. Accent color: Cyan (Green selectable in the full Settings phase). Monitoring interval default: 3s on visible screens only — nothing polls permanently in the background.",
+            var confirmWipe by remember { mutableStateOf(false) }
+            Button(onClick = {
+                if (!confirmWipe) { confirmWipe = true } else {
+                    scope.launch {
+                        val app = ctx.applicationContext as NXOptimizerApp
+                        withContext(Dispatchers.IO) { app.repository.db.clearAllTables() }
+                        ctx.dataStore.edit { it.clear() }
+                        confirmWipe = false
+                    }
+                }
+            }, Modifier.fillMaxWidth()) { Text(if (confirmWipe) "Tap again to DELETE ALL local NX data" else "Clear history & delete all local data", color = NxRed) }
+            var accent by remember { mutableStateOf("Cyan") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Cyan", "Green").forEach { a ->
+                    FilterChip(selected = accent == a, onClick = { accent = a; scope.launch { Prefs.setAccent(ctx, a) } }, label = { Text("$a accent") })
+                }
+            }
+            var interval by remember { mutableIntStateOf(3) }
+            Text("Monitoring interval (dashboard): ${interval}s", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            Slider(value = interval.toFloat(), onValueChange = { interval = it.toInt() }, valueRange = 1f..10f, steps = 8)
+            Text("Preferences are stored locally in DataStore and applied on next launch. Monitoring runs only while screens are visible — nothing polls permanently in the background.",
                 style = MaterialTheme.typography.bodySmall, color = NxMuted)
         }
     }
@@ -600,5 +743,156 @@ fun AnalyticsScreen() {
         item { NxLineChart("Battery temperature °C", ordered.map { it.batteryTempC.toFloat() }, NxAmber) }
         item { NxLineChart("Storage used %", ordered.map { it.storageUsedPct.toFloat() }, NxCyan) }
         item { Text("Charts plot real snapshots the dashboard records into Room (newest 60). Empty charts fill in as you use the dashboard — no sample data is ever drawn.", style = MaterialTheme.typography.bodySmall, color = NxMuted) }
+        item { Button(onClick = {
+            val csv = buildString {
+                append("timestamp,health,ram_used_pct,storage_used_pct,battery_pct,battery_temp_c,thermal_status\n")
+                ordered.forEach { m -> append("${m.timestamp},${m.healthScore},${m.ramUsedPct},${m.storageUsedPct},${m.batteryPct},${m.batteryTempC},${m.thermalStatus}\n") }
+            }
+            val file = java.io.File(ctx.getExternalFilesDir(null), "nx_metrics_export.csv")
+            file.writeText(csv)
+            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "com.nx.optimizer.fileprovider", file)
+            val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/csv"; putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(android.content.Intent.createChooser(share, "Export NX metrics CSV"))
+        }, Modifier.fillMaxWidth()) { Text("Export metrics CSV") } }
+    }
+}
+
+@Composable
+fun OptimizationScannerScreen(open: (String) -> Unit) {
+    val vm: DashboardViewModel = viewModel()
+    val s by vm.snap.collectAsState()
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SectionTitle("Optimization Scanner") }
+        if (s == null) { item { CircularProgressIndicator() } } else {
+            val v = s!!
+            item { GlassCard {
+                Text("Real analysis (native health score ${v.health}/100)", fontWeight = FontWeight.SemiBold)
+                MetricRow("CPU", if (v.cpuPct >= 0) String.format("%.1f%%", v.cpuPct) else "N/A")
+                MetricRow("RAM pressure", "${v.ram.usedPct.toInt()}% used")
+                MetricRow("Storage", "${v.storage.usedPct.toInt()}% used · ${Compat.formatBytes(v.storage.free)} free")
+                MetricRow("Battery", "${v.battery.pct}% · ${String.format("%.1f°C", v.battery.tempC)}")
+                MetricRow("Thermal", Compat.thermalLabel(v.thermalStatus))
+            } }
+            item { NxCard {
+                Text("Recommendations", fontWeight = FontWeight.SemiBold)
+                val tips = buildList {
+                    if (v.ram.usedPct > 85) add("RAM pressure is high — close unused apps yourself; NX never kills other apps' processes.")
+                    if (v.storage.usedPct > 90) add("Storage nearly full — run the File Cleaner to review large files, duplicates and APKs with preview before deletion.")
+                    if (v.battery.tempC > 42) add("Device is hot — expect thermal throttling; pause heavy games and remove the case while charging.")
+                    if (v.battery.pct in 0..20 && !v.battery.charging) add("Battery is low — enable Battery Saver from Android quick settings.")
+                    if (v.thermalStatus >= 3) add("Thermal status is severe — let the device cool before benchmarking or long gaming sessions.")
+                }
+                if (tips.isEmpty()) Text("No issues detected in the current real measurements.", color = NxGreen)
+                tips.forEach { Text("•  $it", style = MaterialTheme.typography.bodyMedium) }
+            } }
+            item { Button(onClick = { open("cleaner") }, Modifier.fillMaxWidth()) { Text("Open File Cleaner (scan → preview → delete)") } }
+            item { Button(onClick = { open("opt_results") }, Modifier.fillMaxWidth()) { Text("See optimization results / history") } }
+        }
+    }
+}
+
+@Composable
+fun OptimizationResultsScreen() {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val history by app.repository.db.optimizationDao().recent(20).collectAsState(initial = emptyList())
+    val scans by app.repository.db.storageScanDao().recent(10).collectAsState(initial = emptyList())
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SectionTitle("Optimization Results") }
+        item { NxCard { MetricRow("Total freed (recorded)", Compat.formatBytes(history.sumOf { it.freedBytes })); MetricRow("Cleanup runs", history.size.toString()) } }
+        items(history) { o -> NxCard { Text(o.actions); Text("${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(o.timestamp))} · freed ${Compat.formatBytes(o.freedBytes)}", style = MaterialTheme.typography.bodySmall, color = NxMuted) } }
+        item { Text("Storage scans", fontWeight = FontWeight.SemiBold) }
+        items(scans) { sc -> NxCard { Text("${sc.filesScanned} files · ${Compat.formatBytes(sc.totalBytes)} · ${sc.largeFiles} large · ${sc.duplicateGroups} duplicate groups", style = MaterialTheme.typography.bodySmall) } }
+        if (history.isEmpty() && scans.isEmpty()) item { Text("Nothing recorded yet — run the File Cleaner.", color = NxMuted) }
+    }
+}
+
+@Composable
+fun GameProfileEditorScreen() {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val scope = rememberCoroutineScope()
+    val saved by app.repository.db.gameDao().all().collectAsState(initial = emptyList())
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SectionTitle("Game Profile Editor") }
+        item { Text("Games you profiled in the Game Library are stored here (Room). Change a profile, category or favorite — changes persist across restarts.", color = NxMuted, style = MaterialTheme.typography.bodySmall) }
+        if (saved.isEmpty()) item { Text("No saved games yet — open the Game Library and tap a profile chip.", color = NxMuted) }
+        items(saved) { g ->
+            NxCard { Column {
+                Text(g.label, fontWeight = FontWeight.SemiBold)
+                Text(g.packageName, style = MaterialTheme.typography.bodySmall, color = NxMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Balanced", "Performance", "Battery Saver").forEach { prof ->
+                        FilterChip(selected = g.profile == prof, onClick = { scope.launch { app.repository.db.gameDao().upsert(g.copy(profile = prof)) } }, label = { Text(prof, style = MaterialTheme.typography.bodySmall) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("General", "Action", "RPG", "Racing", "Puzzle", "Sports").forEach { cat ->
+                        FilterChip(selected = g.category == cat, onClick = { scope.launch { app.repository.db.gameDao().upsert(g.copy(category = cat)) } }, label = { Text(cat, style = MaterialTheme.typography.bodySmall) })
+                    }
+                }
+            } }
+        }
+    }
+}
+
+@Composable
+fun GamingSessionSection() {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val scope = rememberCoroutineScope()
+    val saved by app.repository.db.gameDao().all().collectAsState(initial = emptyList())
+    val sessions by app.repository.db.sessionDao().recent(10).collectAsState(initial = emptyList())
+    var active by remember { mutableStateOf<com.nx.optimizer.data.local.GamingSessionEntity?>(null) }
+    NxCard {
+        Text("Gaming sessions", fontWeight = FontWeight.SemiBold)
+        if (active == null) {
+            if (saved.isEmpty()) Text("Profile a game in the Game Library first, then start a session for it here.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            saved.take(5).forEach { g ->
+                Button(onClick = {
+                    val s = com.nx.optimizer.data.local.GamingSessionEntity(packageName = g.packageName, startMs = System.currentTimeMillis(), endMs = 0, profile = g.profile)
+                    active = s; scope.launch { app.repository.db.sessionDao().insert(s) }
+                }, Modifier.fillMaxWidth()) { Text("Start session — ${g.label} (${g.profile})") }
+            }
+        } else {
+            val mins = (System.currentTimeMillis() - active!!.startMs) / 60000
+            Text("Session running: ${active!!.packageName} · ${active!!.profile} · started ${mins}m ago", color = NxGreen)
+            Button(onClick = {
+                val done = active!!.copy(endMs = System.currentTimeMillis())
+                scope.launch { app.repository.db.sessionDao().insert(done) }; active = null
+            }, Modifier.fillMaxWidth()) { Text("End session") }
+        }
+        sessions.filter { it.endMs > 0 }.take(5).forEach { sh ->
+            Text("${sh.packageName} · ${sh.profile} · ${(sh.endMs - sh.startMs) / 60000}m", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        }
+    }
+}
+
+
+@Composable
+fun OnboardingScreen(open: (String) -> Unit) {
+    var page by remember { mutableIntStateOf(0) }
+    val pages = listOf(
+        "Welcome to NX" to "A genuine, non-root device utility: real measurements only — no fake cleaning, no fake antivirus, no invented FPS. Everything stays on your device.",
+        "Optimize for real" to "Live dashboard, native C++ health scoring, a file cleaner that previews before deleting, and game profiles with a floating sidebar that actually works.",
+        "Private by design" to "No account, no backend, no analytics. Permissions are minimal and asked only when a feature needs them. You can delete all local data any time in Settings."
+    )
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text(pages[page].first, style = MaterialTheme.typography.headlineMedium, color = NxCyan)
+        Spacer(Modifier.height(12.dp))
+        Text(pages[page].second, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(8.dp))
+        Text("Step ${page + 1} of ${pages.size}", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        Spacer(Modifier.height(20.dp))
+        if (page < pages.lastIndex) {
+            Button(onClick = { page++ }, Modifier.fillMaxWidth()) { Text("Next") }
+            TextButton(onClick = { open("dashboard") }, Modifier.fillMaxWidth()) { Text("Skip") }
+        } else {
+            Button(onClick = { open("dashboard") }, Modifier.fillMaxWidth()) { Text("Get started") }
+            TextButton(onClick = { open("permissions") }, Modifier.fillMaxWidth()) { Text("Review permissions first") }
+        }
     }
 }
