@@ -92,20 +92,11 @@ fun NxApp() {
                 composable("battery") { BatteryScreen() }
                 composable("thermal") { ThermalScreen() }
                 composable("storage") { StorageScreen() }
-                composable("cleaner") {
-                    SimpleModuleScreen("File Cleaner", "Phase 8",
-                        "User-confirmed cleanup of files you can access: downloads, large files, duplicate files (hash-verified), and leftover APKs — always with a preview list and per-item selection before deletion.",
-                        listOf("Nothing is deleted from this screen in the current pass",
-                            "Protected app caches of other apps are never touched"))
-                }
+                composable("cleaner") { CleanerScreen() }
                 composable("network") { NetworkScreen() }
                 composable("device") { DeviceInfoScreen() }
                 composable("benchmark") { BenchmarkScreen() }
-                composable("analytics") {
-                    SimpleModuleScreen("Analytics", "Phase 10",
-                        "Historical charts for CPU, RAM, battery, thermal, storage, optimizations, gaming sessions and benchmarks — all from the local Room database. See History for the recorded data today.",
-                        listOf("Charts render from real recorded snapshots, never sample data"))
-                }
+                composable("analytics") { AnalyticsScreen() }
                 composable("history") { HistoryScreen() }
                 composable("notifications") {
                     SimpleModuleScreen("Notifications", "Phase 10",

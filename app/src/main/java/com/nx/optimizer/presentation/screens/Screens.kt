@@ -113,6 +113,11 @@ fun BatteryScreen() {
         item { NxCard {
             MetricRow("Status", info.statusText); MetricRow("Charging", if (info.charging) "Yes" else "No")
             MetricRow("Voltage", if (info.voltageMv > 0) "${info.voltageMv} mV" else "N/A")
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+            val currentUa = bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            MetricRow("Current (where OS exposes it)", if (currentUa != Long.MIN_VALUE && currentUa != 0L) "${currentUa / 1000} mA" else "N/A")
+            val capacityPct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            MetricRow("Capacity property", if (capacityPct != Int.MIN_VALUE) "$capacityPct%" else "N/A")
             Text("Current and design capacity are only shown when the OS exposes them; Android does not expose them on all devices.",
                 style = MaterialTheme.typography.bodySmall, color = NxMuted)
         } }
@@ -314,6 +319,65 @@ fun ApkInspectorScreen() {
 }
 
 @Composable
+fun CleanerScreen() {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val scope = rememberCoroutineScope()
+    var scanned by remember { mutableStateOf<List<com.nx.optimizer.domain.ScannedFile>?>(null) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SectionTitle("File Cleaner — scan, preview, confirm") }
+        item { NxCard {
+            Text("Scans storage NX can legally read (its own folders and app-specific external storage), groups duplicates by SHA-256, and lists APK files and large files. Deletion happens ONLY for items you tick, after this preview. Other apps' private data is never touched.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = {
+                scanning = true
+                scope.launch {
+                    val roots = listOfNotNull(ctx.getExternalFilesDir(null), ctx.filesDir, ctx.cacheDir)
+                    val files = withContext(Dispatchers.IO) { com.nx.optimizer.domain.StorageScanner.scan(roots) }
+                    scanned = files; selected = emptySet(); scanning = false
+                    result = "Scanned ${files.size} files, ${Compat.formatBytes(files.sumOf { it.sizeBytes })} total."
+                }
+            }, Modifier.fillMaxWidth(), enabled = !scanning) { Text(if (scanning) "Scanning…" else "Run scan") }
+            result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = NxGreen) }
+        } }
+        val files = scanned
+        if (files != null) {
+            val byCat = files.groupBy { it.category }
+            item { NxCard {
+                byCat.entries.sortedByDescending { e -> e.value.sumOf { it.sizeBytes } }.forEach { (cat, list) ->
+                    MetricRow("$cat (${list.size})", Compat.formatBytes(list.sumOf { it.sizeBytes }))
+                }
+                val dups = remember(files) { files.filter { it.sizeBytes > 0 }.groupBy { it.sizeBytes }.filterValues { it.size > 1 } }
+                MetricRow("Possible duplicate groups (same size, verify in list)", dups.size.toString(), NxAmber)
+            } }
+            item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = {
+                    val toDelete = files.filter { it.path in selected }
+                    scope.launch {
+                        var freed = 0L; var deleted = 0
+                        withContext(Dispatchers.IO) { toDelete.forEach { sf -> val f = java.io.File(sf.path); if (f.exists() && f.delete()) { freed += sf.sizeBytes; deleted++ } } }
+                        app.repository.db.optimizationDao().insert(com.nx.optimizer.data.local.OptimizationEntity(
+                            timestamp = System.currentTimeMillis(), freedBytes = freed, actions = "User-confirmed deletion of $deleted files from File Cleaner"))
+                        result = "Deleted $deleted files, freed ${Compat.formatBytes(freed)}. Recorded in optimization history."
+                        scanned = files.filter { it.path !in selected }; selected = emptySet()
+                    }
+                }, Modifier.weight(1f), enabled = selected.isNotEmpty()) { Text("Delete selected (${selected.size})") }
+            } }
+            items(files.take(100)) { f ->
+                NxCard { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) { Text(f.name, fontWeight = FontWeight.SemiBold); Text("${f.category} · ${f.path}", style = MaterialTheme.typography.bodySmall, color = NxMuted) }
+                    Row { Text(Compat.formatBytes(f.sizeBytes)); Checkbox(checked = f.path in selected, onCheckedChange = { on -> selected = if (on) selected + f.path else selected - f.path }) }
+                } }
+            }
+            if (files.size > 100) item { Text("Showing the 100 largest files.", color = NxMuted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
 fun PermissionAnalyzerScreen() {
     val ctx = LocalContext.current
     val perms = remember {
@@ -332,19 +396,38 @@ fun PermissionAnalyzerScreen() {
 @Composable
 fun GamesScreen(open: (String) -> Unit) {
     val ctx = LocalContext.current
-    val launchable = remember {
+    val app = ctx.applicationContext as NXOptimizerApp
+    val scope = rememberCoroutineScope()
+    val savedGames by app.repository.db.gameDao().all().collectAsState(initial = emptyList())
+    var query by remember { mutableStateOf("") }
+    val launchableAll = remember {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         try { ctx.packageManager.queryIntentActivities(intent, 0).map { it.loadLabel(ctx.packageManager).toString() to it.activityInfo.packageName }.distinctBy { it.second }.sortedBy { it.first } }
         catch (e: Exception) { emptyList() }
     }
+    val launchable = if (query.isBlank()) launchableAll else launchableAll.filter { it.first.contains(query, ignoreCase = true) }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Game Library") }
+        item { OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search games") }, modifier = Modifier.fillMaxWidth()) }
         item { Text("Launchable apps detected on this device. Mark any of them as a game, pick a profile (Balanced / Performance / Battery Saver), and launch it from here. NX does not overclock or guarantee FPS gains.", color = NxMuted, style = MaterialTheme.typography.bodySmall) }
         item { Button(onClick = { open("gaming_dash") }, Modifier.fillMaxWidth()) { Text("Open Gaming Dashboard") } }
         items(launchable) { (label, pkg) ->
-            NxCard { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column { Text(label, fontWeight = FontWeight.SemiBold); Text(pkg, style = MaterialTheme.typography.bodySmall, color = NxMuted) }
-                TextButton(onClick = { ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it) } }) { Text("Launch") }
+            val saved = savedGames.find { it.packageName == pkg }
+            NxCard { Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { Text(label, fontWeight = FontWeight.SemiBold); Text(pkg, style = MaterialTheme.typography.bodySmall, color = NxMuted) }
+                    TextButton(onClick = { ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it) } }) { Text("Launch") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Balanced", "Performance", "Battery Saver").forEach { prof ->
+                        FilterChip(selected = (saved?.profile ?: "Balanced") == prof, onClick = {
+                            scope.launch { app.repository.db.gameDao().upsert(com.nx.optimizer.data.local.GameEntity(packageName = pkg, label = label, favorite = saved?.favorite ?: false, profile = prof)) }
+                        }, label = { Text(prof, style = MaterialTheme.typography.bodySmall) })
+                    }
+                    FilterChip(selected = saved?.favorite == true, onClick = {
+                        scope.launch { app.repository.db.gameDao().upsert(com.nx.optimizer.data.local.GameEntity(packageName = pkg, label = label, favorite = !(saved?.favorite ?: false), profile = saved?.profile ?: "Balanced")) }
+                    }, label = { Text("★ Favorite", style = MaterialTheme.typography.bodySmall) })
+                }
             } }
         }
     }
@@ -500,5 +583,22 @@ fun HubScreen(open: (String) -> Unit) {
         items(ALL_SCREENS) { (route, label, num) ->
             NxCard(Modifier.clickable { open(route) }) { Text("$num.  $label", fontWeight = FontWeight.SemiBold) }
         }
+    }
+}
+
+@Composable
+fun AnalyticsScreen() {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val metrics by app.repository.db.metricDao().recent(60).collectAsState(initial = emptyList())
+    val ordered = metrics.reversed()
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SectionTitle("Analytics — recorded history") }
+        item { NxLineChart("Health score", ordered.map { it.healthScore.toFloat() }, NxGreen) }
+        item { NxLineChart("RAM used %", ordered.map { it.ramUsedPct.toFloat() }, NxCyan) }
+        item { NxLineChart("Battery %", ordered.map { it.batteryPct.toFloat() }, NxGreen) }
+        item { NxLineChart("Battery temperature °C", ordered.map { it.batteryTempC.toFloat() }, NxAmber) }
+        item { NxLineChart("Storage used %", ordered.map { it.storageUsedPct.toFloat() }, NxCyan) }
+        item { Text("Charts plot real snapshots the dashboard records into Room (newest 60). Empty charts fill in as you use the dashboard — no sample data is ever drawn.", style = MaterialTheme.typography.bodySmall, color = NxMuted) }
     }
 }

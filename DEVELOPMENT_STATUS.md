@@ -1,6 +1,6 @@
 # NX Phone Optimizer — Development Status
 
-Last updated: 2026-12-07 (Dhaka). Package `com.nx.optimizer`, version 1.0.0, min SDK 26, compile/target SDK 36.
+Last updated: 2026-12-07 ~03:30 (Dhaka). Package `com.nx.optimizer`, version 1.0.0, min SDK 26, compile/target SDK 36.
 Project root: `~/workspace/nx-phone-optimizer/NXPhoneOptimizer/` (the Android Studio project; the outer folder is the project workspace).
 Repo: https://github.com/nxeacademy/nx-phone-optimizer (private, `gh` logged in as `nxeacademy`).
 
@@ -31,9 +31,10 @@ AGP 8.13.2 · Kotlin 2.2.21 · KSP 2.2.21-2.0.4 · Compose BOM 2025.10.01 · Roo
 ## Tests
 - C++ host tests: PASS (see above).
 - Kotlin unit tests (`FormatAndHealthTest`, 3 tests): run in CI (`testDebugUnitTest`).
-- CI: GitHub Actions run history in repo; first run 47702120461 failed only on the committed-proxy bug (fixed). See repo Actions for the current run.
+- CI: **FIRST GREEN BUILD — run 47703259952 SUCCESS (7m50s)**: unit tests ✓ → assembleDebug ✓ → signed release ✓ → apksigner verify ✓. Earlier runs: 47702120461 failed on the committed-proxy bug (fixed); 47702559128/47703046824 failed on the Screens.kt StorageScreen compile errors (fixed: explicit type + `.toList()` on the walkTopDown Sequence chain).
+- **GitHub Release v1.0.0 PUBLISHED**: https://github.com/nxeacademy/nx-phone-optimizer/releases/tag/v1.0.0 — asset `NXPhoneOptimizer-v1.0.0.apk`, 16,723,565 bytes, SHA-256 `a18c1f20c275d7c72ad632a053144824305464633d61d8bc417464af65b8166c`, apksigner-verified locally (Signer CN=NX Phone Optimizer, OU=NX, O=Nex Academy, L=Dhaka, C=BD; cert SHA-256 `292813d811c342edf5b98d7ffda9cb67efbfc861b526525e149b904067bfe010`); aapt2 badging: com.nx.optimizer v1.0.0 (code 1), minSdk 26, targetSdk 36; APK contains libnxengine.so for arm64-v8a, armeabi-v7a, x86_64. Debug APK also built (23,446,327 bytes, SHA-256 `a35e60652e71ae4d3ec03974f4a1d6130667655953dd410232076f5380321860`). Full prompt-vs-code audit: `QA_AUDIT.md`.
 
 ## Known limitations (honest)
-- No local APK from this VM yet: Gradle daemon is killed under this VM's memory pressure (evidence above); CI is the build of record until VM memory frees up.
+- No local Gradle build from this VM yet: the Gradle daemon is killed under this VM's memory pressure (evidence above); CI is the build of record, and its artifacts are downloaded back to `~/workspace/nx-phone-optimizer/artifacts/`.
 - Release APK is signed with a self-generated NX keystore (not Play App Signing); suitable for direct download/sideload and Boss's distribution, stated plainly.
 - Not yet run on a physical Android device/emulator — on-device smoke test is still owed before calling v1.0.0 “done” under Boss's two-clean-cycles gate.
