@@ -16,7 +16,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.nx.optimizer.data.dataStore
 import com.nx.optimizer.nativecore.NativeBridge
+import kotlinx.coroutines.flow.first
 import com.nx.optimizer.presentation.screens.*
 import com.nx.optimizer.presentation.theme.NXOptimizerTheme
 import kotlinx.coroutines.delay
@@ -49,7 +51,12 @@ fun NxApp() {
         Box(Modifier.padding(pad)) {
             NavHost(navController = nav, startDestination = "splash") {
                 composable("splash") {
-                    LaunchedEffect(Unit) { delay(1200); nav.navigate("onboarding") { popUpTo("splash") { inclusive = true } } }
+                    val splashCtx = androidx.compose.ui.platform.LocalContext.current
+                    LaunchedEffect(Unit) {
+                        delay(1200)
+                        val onboarded = try { splashCtx.dataStore.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("onboarded")] ?: false } catch (e: Exception) { false }
+                        nav.navigate(if (onboarded) "dashboard" else "onboarding") { popUpTo("splash") { inclusive = true } }
+                    }
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("NX PHONE OPTIMIZER", style = MaterialTheme.typography.headlineMedium)
                     }

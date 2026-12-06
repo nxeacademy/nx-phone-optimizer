@@ -82,6 +82,20 @@ fun DashboardScreen(open: (String) -> Unit, vm: DashboardViewModel = viewModel()
             } } }
             item { DashboardHistoryChart() }
             item { NxCard {
+                Text("Optimization opportunities", fontWeight = FontWeight.SemiBold)
+                val opps = buildList {
+                    if (v.storage.usedPct > 85) add("Storage is ${v.storage.usedPct.toInt()}% full — review large files and duplicates in the File Cleaner.")
+                    if (v.ram.usedPct > 85) add("RAM pressure is high (${v.ram.usedPct.toInt()}%) — see Optimization Scanner for guidance.")
+                    if (v.battery.tempC > 40) add("Battery temperature is elevated (${String.format("%.1f°C", v.battery.tempC)}).")
+                    if (v.battery.pct in 0..20 && !v.battery.charging) add("Battery is low — consider Battery Saver.")
+                }
+                if (opps.isEmpty()) Text("No opportunities right now — device looks healthy.", color = NxGreen)
+                opps.forEach { Text("•  $it", style = MaterialTheme.typography.bodyMedium) }
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { open("opt_scan") }, Modifier.fillMaxWidth()) { Text("Open Optimization Scanner") }
+            } }
+            item { DashboardSecuritySummary(open) }
+            item { NxCard {
                 MetricRow("CPU usage", if (v.cpuPct >= 0) String.format("%.1f%%", v.cpuPct) else "N/A")
                 MetricRow("RAM", "${Compat.formatBytes(v.ram.used)} / ${Compat.formatBytes(v.ram.total)}")
                 MetricRow("Storage", "${Compat.formatBytes(v.storage.used)} / ${Compat.formatBytes(v.storage.total)}")
@@ -114,6 +128,12 @@ fun BatteryScreen() {
         } } }
         item { NxCard {
             MetricRow("Status", info.statusText); MetricRow("Charging", if (info.charging) "Yes" else "No")
+            val sticky = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            val plugged = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            MetricRow("Charging source", when (plugged) { android.os.BatteryManager.BATTERY_PLUGGED_AC -> "AC"; android.os.BatteryManager.BATTERY_PLUGGED_USB -> "USB"; android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless"; else -> "Not plugged in" })
+            val pmSaver = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            MetricRow("Battery saver", if (pmSaver.isPowerSaveMode) "ON" else "Off")
+            Button(onClick = { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS)) } }, Modifier.fillMaxWidth()) { Text("Open battery saver settings") }
             MetricRow("Voltage", if (info.voltageMv > 0) "${info.voltageMv} mV" else "N/A")
             val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
             val currentUa = bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
@@ -182,7 +202,8 @@ fun StorageScreen() {
         item { Text("Largest files in the app sandbox (always accessible):", fontWeight = FontWeight.SemiBold) }
         if (ownFiles.isEmpty()) item { Text("No files yet in the app sandbox.", color = NxMuted) }
         items(ownFiles) { (size, name) -> NxCard { MetricRow(name, Compat.formatBytes(size)) } }
-        item { PhaseNote("Scoped storage", "MediaStore / Storage Access Framework browsing of shared folders arrives in the Storage phase (Phase 8). Nothing is ever deleted without your preview and confirmation.") }
+        item { SafFolderSection() }
+        item { PhaseNote("Scoped storage", "The folder scan above uses the Storage Access Framework: you pick the folder, Android grants NX read access to just that folder. Nothing is ever deleted without your preview and confirmation in the File Cleaner.") }
     }
 }
 
@@ -235,6 +256,23 @@ fun NetworkScreen() {
             }, Modifier.fillMaxWidth(), enabled = !testing) { Text(if (testing) "Testing…" else "Run latency test") }
             latency?.let { Text(it, color = NxGreen) }
             history.forEach { h -> Text("${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(h.timestamp))} · ${h.target} · ${if (h.success) "${h.latencyMs} ms" else "failed"}", style = MaterialTheme.typography.bodySmall, color = NxMuted) }
+        }
+        NxCard {
+            Text("Data usage (NetworkStatsManager)", fontWeight = FontWeight.SemiBold)
+            val hasAccess = com.nx.optimizer.platform.NetworkStatsHelper.hasNetworkStatsAccess(ctx)
+            if (!hasAccess) {
+                Text("Per-app and device usage totals need Usage Access. Without it Android returns nothing — NX shows N/A rather than guessing.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+                Button(onClick = { ctx.startActivity(com.nx.optimizer.platform.UsageStatsHelper.usageAccessSettingsIntent()) }, Modifier.fillMaxWidth()) { Text("Grant usage access") }
+            } else {
+                val (start, end) = com.nx.optimizer.platform.NetworkStatsHelper.currentMonthRange()
+                val device = remember { com.nx.optimizer.platform.NetworkStatsHelper.totalDeviceUsage(ctx, start, end) }
+                val ownUid = remember { com.nx.optimizer.platform.NetworkStatsHelper.uidForPackage(ctx, ctx.packageName) }
+                val own = remember { com.nx.optimizer.platform.NetworkStatsHelper.totalUidUsage(ctx, ownUid, start, end) }
+                MetricRow("Device total this month", if (device.isAvailable) Compat.formatBytes(device.totalBytes) else "N/A")
+                MetricRow("Downloaded", if (device.isAvailable) Compat.formatBytes(device.rxBytes) else "N/A")
+                MetricRow("Uploaded", if (device.isAvailable) Compat.formatBytes(device.txBytes) else "N/A")
+                MetricRow("NX app usage this month", if (own.isAvailable) Compat.formatBytes(own.totalBytes) else "N/A")
+            }
         }
         PhaseNote("Honesty", "Latency tests are user-triggered only. NX does not claim to improve ping by changing system settings.")
     }
@@ -297,6 +335,11 @@ fun BenchmarkScreen(vm: BenchmarkViewModel = viewModel()) {
                 Text(if (vm.running) "Running…" else if (NativeBridge.available) "Run benchmark" else "Native engine unavailable")
             }
         } }
+        if (history.size >= 2) item { NxCard {
+            val verdict = remember(history) { com.nx.optimizer.domain.BenchmarkConsistency.analyze(
+                history.map { com.nx.optimizer.domain.BenchmarkConsistency.BenchmarkRun(it.intOpsPerSec, it.floatOpsPerSec, it.memMBps) }).overallVerdict }
+            MetricRow("Consistency across ${history.size} runs", verdict, NxAmber)
+        } }
         items(history) { b -> NxCard {
             MetricRow("Int", String.format("%,.0f ops/s", b.intOpsPerSec))
             MetricRow("Float", String.format("%,.0f ops/s", b.floatOpsPerSec))
@@ -355,6 +398,30 @@ fun SecurityScreen(open: (String) -> Unit) {
                 appsChecked = audit.first, warnings = audit.second, summary = "Visible-apps permission audit from Security Center")) }
         }, Modifier.fillMaxWidth()) { Text("Record this audit") }
         audits.forEach { a -> NxCard { Text("${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(a.timestamp))} · ${a.appsChecked} apps · ${a.warnings} warnings", style = MaterialTheme.typography.bodySmall) } }
+        NxCard {
+            Text("Install-source safety", fontWeight = FontWeight.SemiBold)
+            val canInstall = remember { try { ctx.packageManager.getInstalledApplications(PackageManager.GET_META_DATA).count { ai ->
+                try { ctx.packageManager.canRequestPackageInstalls(ai.packageName) } catch (e: Exception) { false } } } catch (e: Exception) { 0 } }
+            MetricRow("Visible apps allowed to install other apps", canInstall.toString(), NxAmber)
+            Text("Apps that can install packages are a real risk surface — review them in Android Settings > Apps > Special access > Install unknown apps.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        }
+        Button(onClick = {
+            val snap = DeviceMetrics.snapshot(ctx)
+            val summary = com.nx.optimizer.domain.ReportExporter.ReportSummary(
+                generatedAtMillis = System.currentTimeMillis(), appsChecked = audit.first,
+                warnings = listOf("${audit.second} visible apps request 3+ sensitive permissions (heuristic warning, not a malware verdict)",
+                    "Thermal status at export: ${Compat.thermalLabel(snap.thermalStatus)}"),
+                batteryLevelPercent = snap.battery.pct, batteryTempC = snap.battery.tempC,
+                storageTotalBytes = snap.storage.total, storageFreeBytes = snap.storage.free,
+                healthScore = snap.health)
+            scope.launch {
+                val file = withContext(Dispatchers.IO) { com.nx.optimizer.domain.ReportExporter.export(summary, ctx.getExternalFilesDir(null) ?: ctx.filesDir) }
+                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "com.nx.optimizer.fileprovider", file)
+                ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"; putExtra(android.content.Intent.EXTRA_STREAM, uri); addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }, "Export NX report"))
+            }
+        }, Modifier.fillMaxWidth()) { Text("Export security report (.txt)") }
         Button(onClick = { open("apk_inspector") }, Modifier.fillMaxWidth()) { Text("APK Inspector") }
         Button(onClick = { open("perm_analyzer") }, Modifier.fillMaxWidth()) { Text("Permission Analyzer") }
     }
@@ -503,6 +570,27 @@ fun GamesScreen(open: (String) -> Unit) {
         item { OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search games") }, modifier = Modifier.fillMaxWidth()) }
         item { Text("Launchable apps detected on this device. Mark any of them as a game, pick a profile (Balanced / Performance / Battery Saver), and launch it from here. NX does not overclock or guarantee FPS gains.", color = NxMuted, style = MaterialTheme.typography.bodySmall) }
         item { Button(onClick = { open("gaming_dash") }, Modifier.fillMaxWidth()) { Text("Open Gaming Dashboard") } }
+        item { NxCard {
+            Text("Detected by usage (UsageStatsManager)", fontWeight = FontWeight.SemiBold)
+            val usage = remember { com.nx.optimizer.platform.UsageStatsHelper.queryForegroundApps(ctx, 7) }
+            if (!usage.hasAccess) {
+                Text("Usage access not granted — detection is off and NX says so. Grant it to see your most-played apps here.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+                Button(onClick = { ctx.startActivity(com.nx.optimizer.platform.UsageStatsHelper.usageAccessSettingsIntent()) }, Modifier.fillMaxWidth()) { Text("Grant usage access") }
+            } else {
+                val launchablePkgs = launchableAll.map { it.second }.toSet()
+                usage.apps.filter { it.packageName in launchablePkgs }.take(8).forEach { a ->
+                    MetricRow("${a.label} — ${a.totalForegroundMs / 60000} min this week", a.packageName)
+                }
+                val fg = com.nx.optimizer.platform.UsageStatsHelper.currentForegroundPackage(ctx)
+                Text("Current foreground app: ${fg ?: "N/A"} — when it matches a saved game, that game's saved profile is the active one (automatic profile selection).", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            }
+        } }
+        item { NxCard {
+            Text("Gaming shortcuts (system settings)", fontWeight = FontWeight.SemiBold)
+            Button(onClick = { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }, Modifier.fillMaxWidth()) { Text("Do Not Disturb access") }
+            Button(onClick = { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }, Modifier.fillMaxWidth()) { Text("Brightness / display settings") }
+            Button(onClick = { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }, Modifier.fillMaxWidth()) { Text("Screen timeout (in Display settings)") }
+        } }
         items(launchable) { (label, pkg) ->
             val saved = savedGames.find { it.packageName == pkg }
             NxCard { Column {
@@ -696,6 +784,21 @@ fun HistoryScreen() {
 }
 
 @Composable
+fun DashboardSecuritySummary(open: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val audits by app.repository.db.auditDao().recent(1).collectAsState(initial = emptyList())
+    NxCard {
+        Text("Security summary", fontWeight = FontWeight.SemiBold)
+        val last = audits.firstOrNull()
+        if (last == null) Text("No audit recorded yet — run one from the Security Center.", color = NxMuted)
+        else Text("Last audit: ${last.appsChecked} apps checked · ${last.warnings} heuristic warnings · ${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(last.timestamp))}")
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { open("security") }, Modifier.fillMaxWidth()) { Text("Open Security Center") }
+    }
+}
+
+@Composable
 fun DashboardHistoryChart() {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as NXOptimizerApp
@@ -738,6 +841,7 @@ fun AnalyticsScreen() {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Analytics — recorded history") }
         item { NxLineChart("Health score", ordered.map { it.healthScore.toFloat() }, NxGreen) }
+        item { NxLineChart("CPU % (where measurable)", ordered.map { it.cpuPct.toFloat() }, NxAmber) }
         item { NxLineChart("RAM used %", ordered.map { it.ramUsedPct.toFloat() }, NxCyan) }
         item { NxLineChart("Battery %", ordered.map { it.batteryPct.toFloat() }, NxGreen) }
         item { NxLineChart("Battery temperature °C", ordered.map { it.batteryTempC.toFloat() }, NxAmber) }
@@ -874,6 +978,9 @@ fun GamingSessionSection() {
 
 @Composable
 fun OnboardingScreen(open: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun finish(route: String) { scope.launch { ctx.dataStore.edit { it[androidx.datastore.preferences.core.booleanPreferencesKey("onboarded")] = true } }; open(route) }
     var page by remember { mutableIntStateOf(0) }
     val pages = listOf(
         "Welcome to NX" to "A genuine, non-root device utility: real measurements only — no fake cleaning, no fake antivirus, no invented FPS. Everything stays on your device.",
@@ -889,10 +996,46 @@ fun OnboardingScreen(open: (String) -> Unit) {
         Spacer(Modifier.height(20.dp))
         if (page < pages.lastIndex) {
             Button(onClick = { page++ }, Modifier.fillMaxWidth()) { Text("Next") }
-            TextButton(onClick = { open("dashboard") }, Modifier.fillMaxWidth()) { Text("Skip") }
+            TextButton(onClick = { finish("dashboard") }, Modifier.fillMaxWidth()) { Text("Skip") }
         } else {
-            Button(onClick = { open("dashboard") }, Modifier.fillMaxWidth()) { Text("Get started") }
-            TextButton(onClick = { open("permissions") }, Modifier.fillMaxWidth()) { Text("Review permissions first") }
+            Button(onClick = { finish("dashboard") }, Modifier.fillMaxWidth()) { Text("Get started") }
+            TextButton(onClick = { finish("permissions") }, Modifier.fillMaxWidth()) { Text("Review permissions first") }
+        }
+    }
+}
+
+
+@Composable
+fun SafFolderSection() {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as NXOptimizerApp
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf<com.nx.optimizer.domain.SafScanner.SafScanResult?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            scanning = true
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { com.nx.optimizer.domain.SafScanner.scan(ctx, uri) }
+                result = r; scanning = false
+                app.repository.db.storageScanDao().insert(com.nx.optimizer.data.local.StorageScanEntity(timestamp = System.currentTimeMillis(),
+                    filesScanned = r.files.size, totalBytes = r.files.sumOf { it.sizeBytes }, largeFiles = r.files.count { it.sizeBytes >= 50L * 1024 * 1024 }, duplicateGroups = 0))
+            }
+        }
+    }
+    NxCard {
+        Text("Scan any folder (Storage Access Framework)", fontWeight = FontWeight.SemiBold)
+        Text("Pick a folder — NX lists its files with sizes and categories, from that folder only.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { launcher.launch(null) }, Modifier.fillMaxWidth(), enabled = !scanning) { Text(if (scanning) "Scanning…" else "Pick folder to scan") }
+        result?.let { r ->
+            Text("${r.files.size} files · ${Compat.formatBytes(r.files.sumOf { it.sizeBytes })} · ${r.skipped} entries skipped (inaccessible)", style = MaterialTheme.typography.bodySmall, color = NxGreen)
+            r.files.groupBy { it.category }.entries.sortedByDescending { e -> e.value.sumOf { it.sizeBytes } }.forEach { (cat, list) ->
+                Text("$cat: ${list.size} files · ${Compat.formatBytes(list.sumOf { it.sizeBytes })}", style = MaterialTheme.typography.bodySmall)
+            }
+            r.files.take(10).forEach { f -> Text("• ${f.name} — ${Compat.formatBytes(f.sizeBytes)}", style = MaterialTheme.typography.bodySmall, color = NxMuted) }
         }
     }
 }
