@@ -82,7 +82,7 @@ fun AnalyticsScreen(vm: AnalyticsViewModel = viewModel()) {
                 AnalyticsWindow.values().forEach { w ->
                     FilterChip(
                         selected = window == w,
-                        onClick = { vm.setWindow(w) },
+                        onClick = { vm.selectWindow(w) },
                         label = { Text(w.label) }
                     )
                 }

@@ -105,7 +105,7 @@ class AnalyticsViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** Selects a new date window (the filter chips' onClick). */
-    fun setWindow(value: AnalyticsWindow) {
+    fun selectWindow(value: AnalyticsWindow) {
         window = value
     }
 
