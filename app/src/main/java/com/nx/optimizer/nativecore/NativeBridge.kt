@@ -13,6 +13,10 @@ object NativeBridge {
     external fun benchmarkCpu(iterations: Int): DoubleArray   // [intOpsPerSec, floatOpsPerSec]
     external fun benchmarkMemory(sizeBytes: Int): Double      // MB/s throughput
     external fun aggregateStats(values: DoubleArray): DoubleArray // [mean, min, max, stddev, count]
+    external fun perCoreUsage(): DoubleArray                 // per-core %, -1 for a core without two samples
+    external fun seriesStats(values: DoubleArray): DoubleArray // [count, mean, min, max, stddev, p50, p90, p95, p99]
+    external fun minutesUntilTemp(temps: DoubleArray, intervalSec: Double, limitC: Double): Double // -1 = not rising/insufficient
+    external fun benchmarkExtended(rounds: Int): DoubleArray   // [matrixFlops, sortsPerSec, hashMBps, memLatencyNs, memCopyMBps]
 
     fun safeHealthScore(ram: Double, storage: Double, batt: Double, temp: Double, thermal: Int): Int =
         if (available) healthScore(ram, storage, batt, temp, thermal)

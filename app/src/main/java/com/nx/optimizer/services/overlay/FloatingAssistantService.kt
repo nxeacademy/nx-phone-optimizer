@@ -186,16 +186,14 @@ class FloatingAssistantService : Service() {
 
     private fun setStatus(msg: String) { statusView?.text = msg; Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
 
-    /** Real optimization analysis: same snapshot + native health scoring as the in-app Optimization Center. */
+    /** Real optimization analysis: the SAME use-case rules as the in-app Optimization Center. */
     private fun runAnalysis() {
         if (panel == null) togglePanel()
         val s = DeviceMetrics.snapshot(this)
-        val tips = mutableListOf<String>()
-        if (s.ram.usedPct > 85) tips.add("RAM pressure is high (${s.ram.usedPct.toInt()}%) — closing unused apps yourself will help; NX does not kill other apps.")
-        if (s.storage.usedPct > 90) tips.add("Storage is ${s.storage.usedPct.toInt()}% full — review large files in Storage Manager.")
-        if (s.battery.tempC > 42) tips.add("Battery is hot (${String.format("%.1f°C", s.battery.tempC)}) — expect thermal throttling; consider Battery Saver profile.")
-        if (s.battery.pct in 0..20 && !s.battery.charging) tips.add("Battery low (${s.battery.pct}%) — Battery Saver profile recommended.")
-        if (tips.isEmpty()) tips.add("No issues found: RAM ${s.ram.usedPct.toInt()}%, storage ${s.storage.usedPct.toInt()}%, health ${s.health}/100.")
+        val tips = com.nx.optimizer.domain.usecases.GetOptimizationAdviceUseCase().advice(
+            com.nx.optimizer.domain.usecases.GetOptimizationAdviceUseCase.Snapshot(
+                ramUsedPct = s.ram.usedPct, storageUsedPct = s.storage.usedPct, batteryPct = s.battery.pct,
+                batteryTempC = s.battery.tempC, thermalStatus = maxOf(0, s.thermalStatus), charging = s.battery.charging, healthScore = s.health))
         setStatus(tips.joinToString(" "))
         refreshMetrics()
     }

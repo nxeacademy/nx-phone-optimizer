@@ -9,6 +9,7 @@ add_library(nxengine SHARED
     src/thermal_analyzer.cpp
     src/benchmark_engine.cpp
     src/health_scoring.cpp
+    src/statistics.cpp
     jni/native_bridge.cpp)
 target_include_directories(nxengine PRIVATE include)
 find_library(log-lib log)

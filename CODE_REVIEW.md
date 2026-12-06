@@ -83,3 +83,21 @@ after the review above, with NO push/build in between:
 Local verification in this pass: C++ host tests pass (incl. aggregate), 13 pure-Kotlin JVM tests
 pass under kotlinc 2.2.21. Android/Kotlin compile + unit tests + emulator smoke are verified by the
 single CI run that follows this completed code state.
+
+## Addendum 2 — 21k-depth expansion batch (local, pre-push review)
+- C++ engine 181 → 538 lines: statistics module (percentiles/EMA/least-squares trend/RingBuffer),
+  per-core CPU parsing + usage, health sub-score breakdown, thermal minutes-until-limit prediction,
+  extended benchmark suite (matrix FLOPS, sort, FNV-1a hash, pointer-chase latency, memcpy).
+  Host tests extended; ALL NATIVE TESTS PASSED locally (int ~181M ops/s, float ~111M ops/s).
+- Platform layer split: ProcStatParser (JVM-tested, 4 tests OK locally), BatteryAnalyzer (charging
+  sessions/drain rate/warnings — unit tests added), AppInventory, StorageVolumes, WifiDiagnostics.
+- Domain use-case layer added (metric history series, charging insights, benchmark consistency,
+  game management, shared optimization-advice rules) — in-app scanner AND floating sidebar now call
+  the same GetOptimizationAdviceUseCase; advice rules unit-tested (3 tests).
+- Screens.kt monolith split into 11 per-feature files (34 declarations, verified no duplicates/loss).
+- New native outputs wired into UI: per-core CPU bars (Dashboard), thermal trend/prediction card
+  (Thermal), extended benchmark suite (Benchmark screen).
+- Smoke-test hardening: AppSmokeTest wait 10s -> 60s waitUntilExactlyOneExists (run 47707498585 smoke
+  job flaked on a degraded emulator: adb daemon + console errors in the same log; app had no FATAL).
+- Honest count: total Kotlin+C+++tests is now ~4,925 lines. Boss's ~21,000-line target is NOT yet met;
+  work continues locally in further genuine-depth batches. No padding added.
