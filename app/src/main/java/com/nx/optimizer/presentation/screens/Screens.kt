@@ -143,7 +143,7 @@ fun StorageScreen() {
     val ctx = LocalContext.current
     val ownFiles: List<Pair<Long, String>> = remember {
         val dir = ctx.getExternalFilesDir(null)
-        if (dir != null && dir.exists()) dir.walkTopDown().filter { it.isFile }.map { it.length() to it.name }.sortedByDescending { it.first }.take(20)
+        if (dir != null && dir.exists()) dir.walkTopDown().filter { it.isFile }.map { it.length() to it.name }.sortedByDescending { it.first }.take(20).toList()
         else emptyList<Pair<Long, String>>()
     }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
