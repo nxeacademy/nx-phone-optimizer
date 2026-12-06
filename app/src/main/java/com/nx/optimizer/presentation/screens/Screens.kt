@@ -141,9 +141,10 @@ fun ThermalScreen() {
 fun StorageScreen() {
     val st = remember { DeviceMetrics.storage() }
     val ctx = LocalContext.current
-    val ownFiles = remember {
+    val ownFiles: List<Pair<Long, String>> = remember {
         val dir = ctx.getExternalFilesDir(null)
-        if (dir != null && dir.exists()) dir.walkTopDown().filter { it.isFile }.map { it.length() to it.name }.sortedByDescending { it.first }.take(20) else emptyList()
+        if (dir != null && dir.exists()) dir.walkTopDown().filter { it.isFile }.map { it.length() to it.name }.sortedByDescending { it.first }.take(20)
+        else emptyList<Pair<Long, String>>()
     }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Storage Manager") }
