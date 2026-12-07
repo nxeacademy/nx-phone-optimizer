@@ -20,18 +20,18 @@ class NavigationTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun onboardingSkipReachesDashboardAndTabsWork() {
-        rule.waitUntil(timeoutMillis = 60_000) {
+        awaitCondition("step", timeoutMillis = 60_000) {
             rule.onAllNodesWithText("Welcome to NX").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Skip").performClick()
         // Bottom tab labels are Home/Games/Security/Battery/All (MainActivity TABS).
-        rule.waitUntil(timeoutMillis = 30_000) {
+        awaitCondition("step", timeoutMillis = 30_000) {
             try { rule.onNodeWithText("Home").fetchSemanticsNode() != null } catch (e: Exception) { false }
         }
         rule.onNodeWithText("Home").assertIsDisplayed()
         // Switch to the Games tab and back — both destinations must compose.
         rule.onNodeWithText("Games").performClick()
-        rule.waitUntil(timeoutMillis = 30_000) {
+        awaitCondition("step", timeoutMillis = 30_000) {
             try { rule.onNodeWithText("Game Library").fetchSemanticsNode() != null } catch (e: Exception) { false }
         }
         rule.onNodeWithText("Home").performClick()

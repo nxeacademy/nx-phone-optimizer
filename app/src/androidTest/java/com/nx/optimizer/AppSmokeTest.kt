@@ -22,9 +22,7 @@ import org.junit.runner.RunWith
 class AppSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Test fun appLaunchesToOnboarding() {
-        rule.waitUntil(timeoutMillis = 60_000) {
-            rule.onAllNodesWithText("Welcome to NX").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitCondition("onboarding visible") { rule.onAllNodesWithText("Welcome to NX").fetchSemanticsNodes().isNotEmpty() }
         // Diagnostic: dump the semantics tree to logcat so a failure shows what WAS on screen.
         try { rule.onRoot().printToLog("NXSMOKE") } catch (e: Exception) { android.util.Log.e("NXSMOKE", "tree dump failed", e) }
         rule.onNodeWithText("Welcome to NX").assertIsDisplayed()

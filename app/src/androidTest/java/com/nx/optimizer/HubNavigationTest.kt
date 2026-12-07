@@ -29,13 +29,13 @@ class HubNavigationTest {
 
     @Test fun hubOpensBenchmarkAndBackReturnsToHub() {
         // 1) Onboarding, then Skip to the dashboard shell.
-        rule.waitUntil(timeoutMillis = 60_000) { exists("Welcome to NX") }
+        awaitCondition("onboarding") { exists("Welcome to NX") }
         rule.onNodeWithText("Skip").performClick()
-        rule.waitUntil(timeoutMillis = 30_000) { exists("Home") }
+        awaitCondition("dashboard", timeoutMillis = 30_000) { exists("Home") }
 
         // 2) Bottom "All" tab opens the module hub.
         rule.onNodeWithText("All").performClick()
-        rule.waitUntil(timeoutMillis = 30_000) { exists("All Modules (26 screens)") }
+        awaitCondition("hub", timeoutMillis = 30_000) { exists("All Modules (26 screens)") }
         rule.onNodeWithText("All Modules (26 screens)").assertIsDisplayed()
 
         // 3) Scroll the hub list to the Benchmark row (row text is
@@ -45,7 +45,7 @@ class HubNavigationTest {
 
         // 4) Benchmark screen: its "Run benchmark" button (or the honest
         // "Native engine unavailable" fallback label) only exists there.
-        rule.waitUntil(timeoutMillis = 30_000) { exists("Run benchmark", substring = true) || exists("Native engine unavailable") }
+        awaitCondition("benchmark screen", timeoutMillis = 30_000) { exists("Run benchmark", substring = true) || exists("Native engine unavailable") }
         rule.onNodeWithText("Benchmark Center", substring = true).assertIsDisplayed()
 
         // 5) System back returns to the hub. "Benchmark Center" also exists
@@ -55,7 +55,7 @@ class HubNavigationTest {
         var act: MainActivity? = null
         rule.activityRule.scenario.onActivity { act = it }
         rule.runOnUiThread { act!!.onBackPressedDispatcher.onBackPressed() }
-        rule.waitUntil(timeoutMillis = 30_000) {
+        awaitCondition("back to hub", timeoutMillis = 30_000) {
             !exists("Run benchmark", substring = true) && !exists("Native engine unavailable") &&
                 !exists("Run extended suite", substring = true)
         }
