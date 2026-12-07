@@ -2,7 +2,10 @@ package com.nx.optimizer
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -41,9 +44,12 @@ class NavigationTest {
         awaitConditionWithIdle(rule, "dashboard shell", timeoutMillis = 30_000) { exists("Home") }
         rule.onNodeWithText("Home").assertIsDisplayed()
         // Switch to the Games tab and back — both destinations must compose.
-        rule.onNodeWithText("Games").performClick()
+        // The tab is matched by text AND click action: a plain text match could
+        // resolve to a non-clickable node and silently no-op (observed in CI:
+        // the app sat idle on the dashboard for the full timeout).
+        rule.onNode(hasText("Games") and hasClickAction()).performClick()
         awaitConditionWithIdle(rule, "games tab", timeoutMillis = 90_000) { exists("Game Library") }
-        rule.onNodeWithText("Home").performClick()
+        rule.onNode(hasText("Home") and hasClickAction()).performClick()
         awaitConditionWithIdle(rule, "back home", timeoutMillis = 30_000) { exists("Home") }
     }
 }
