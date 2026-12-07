@@ -22,21 +22,7 @@ import org.junit.runner.RunWith
 class AppSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Test fun appLaunchesToOnboarding() {
-        // Diagnostic polling: dump the semantics tree every ~10s so the CI logcat
-        // shows exactly what is on screen while we wait.
-        val deadline = System.currentTimeMillis() + 60_000
-        var lastDump = 0L
-        var found = false
-        while (System.currentTimeMillis() < deadline) {
-            if (rule.onAllNodesWithText("Welcome to NX").fetchSemanticsNodes().isNotEmpty()) { found = true; break }
-            if (System.currentTimeMillis() - lastDump > 10_000) {
-                lastDump = System.currentTimeMillis()
-                try { rule.onRoot(useUnmergedTree = true).printToLog("NXSMOKE") } catch (e: Throwable) { android.util.Log.e("NXSMOKE", "dump failed", e) }
-            }
-            runCatching { rule.waitForIdle() }
-            Thread.sleep(500)
-        }
-        org.junit.Assert.assertTrue("Onboarding never appeared; see NXSMOKE tree dumps in logcat", found)
+        awaitConditionWithIdle(rule, "onboarding visible") { rule.onAllNodesWithText("Welcome to NX").fetchSemanticsNodes().isNotEmpty() }
         // Diagnostic: dump the semantics tree to logcat so a failure shows what WAS on screen.
         try { rule.onRoot().printToLog("NXSMOKE") } catch (e: Exception) { android.util.Log.e("NXSMOKE", "tree dump failed", e) }
         rule.onNodeWithText("Welcome to NX").assertIsDisplayed()
