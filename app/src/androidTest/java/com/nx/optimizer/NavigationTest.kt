@@ -11,29 +11,39 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * End-to-end navigation test on device: after onboarding is visible, tapping
- * through Skip lands on the dashboard, and the bottom tabs switch screens.
- * Runs against the real app (real Room/DataStore), like AppSmokeTest.
+ * End-to-end navigation: splash -> (onboarding Skip, first run) -> dashboard
+ * shell -> Games tab -> back to Home.
+ *
+ * State note: instrumentation classes share one app install, and
+ * HubNavigationTest (alphabetically earlier) completes onboarding, which
+ * persists onboarded=true in DataStore. This test is therefore state-agnostic:
+ * it accepts either entry (onboarding OR straight to dashboard), performs the
+ * Skip only when onboarding is actually shown, and then verifies the tabs.
+ * Polling uses awaitConditionWithIdle — never ComposeTestRule.waitUntil (see
+ * Polling.kt for the Navigation 2.9 main-thread crash it causes).
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
+    private fun exists(text: String): Boolean =
+        rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
     @Test fun onboardingSkipReachesDashboardAndTabsWork() {
-        awaitConditionWithIdle(rule, "step", timeoutMillis = 60_000) {
-            rule.onAllNodesWithText("Welcome to NX").fetchSemanticsNodes().isNotEmpty()
+        // Splash resolves to onboarding (first run) or dashboard (returning user).
+        awaitConditionWithIdle(rule, "splash resolves", timeoutMillis = 60_000) {
+            exists("Welcome to NX") || exists("Home")
         }
-        rule.onNodeWithText("Skip").performClick()
+        if (exists("Welcome to NX")) {
+            rule.onNodeWithText("Skip").performClick()
+        }
         // Bottom tab labels are Home/Games/Security/Battery/All (MainActivity TABS).
-        awaitConditionWithIdle(rule, "step", timeoutMillis = 30_000) {
-            try { rule.onNodeWithText("Home").fetchSemanticsNode() != null } catch (e: Exception) { false }
-        }
+        awaitConditionWithIdle(rule, "dashboard shell", timeoutMillis = 30_000) { exists("Home") }
         rule.onNodeWithText("Home").assertIsDisplayed()
         // Switch to the Games tab and back — both destinations must compose.
         rule.onNodeWithText("Games").performClick()
-        awaitConditionWithIdle(rule, "step", timeoutMillis = 30_000) {
-            try { rule.onNodeWithText("Game Library").fetchSemanticsNode() != null } catch (e: Exception) { false }
-        }
+        awaitConditionWithIdle(rule, "games tab", timeoutMillis = 30_000) { exists("Game Library") }
         rule.onNodeWithText("Home").performClick()
+        awaitConditionWithIdle(rule, "back home", timeoutMillis = 30_000) { exists("Home") }
     }
 }
