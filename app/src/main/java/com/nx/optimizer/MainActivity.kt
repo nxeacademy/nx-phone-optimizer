@@ -54,15 +54,13 @@ fun NxApp() {
                 composable("splash") {
                     val splashCtx = androidx.compose.ui.platform.LocalContext.current
                     LaunchedEffect(Unit) {
-                        // Real-time wait + read OFF the composition frame clock: delay() inside
-                        // withContext(Dispatchers.Default) uses the default executor, not the
-                        // MonotonicFrameClock — under instrumentation the frame clock may never
-                        // tick (frozen splash), and splash timing should not depend on frame
-                        // pacing for real users either. Navigation itself stays on Main.
-                        val onboarded = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                            delay(1200)
-                            try { splashCtx.dataStore.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("onboarded")] ?: false } catch (e: Exception) { false }
-                        }
+                        // No artificial delay here by design: a frame-clock delay() in this
+                        // effect never elapses under Compose UI tests (frozen splash, CI
+                        // 47726945635) and resuming across dispatchers lands the navigation
+                        // off the main thread (LifecycleRegistry crash, CI 47732532242).
+                        // The splash is shown while DataStore loads (fast in practice);
+                        // navigation then runs on the main thread as Navigation requires.
+                        val onboarded = try { splashCtx.dataStore.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("onboarded")] ?: false } catch (e: Exception) { false }
                         // Launcher shortcuts pass nx_route (dashboard/games); honoured only for
                         // returning users — first run always goes through onboarding.
                         val shortcutRoute = (splashCtx as? android.app.Activity)?.intent?.getStringExtra("nx_route")
