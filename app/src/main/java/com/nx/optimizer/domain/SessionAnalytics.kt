@@ -84,13 +84,32 @@ object SessionAnalytics {
         val activeDays: Int,
     )
 
-    /** Converts one persisted entity; battery fields are null (not stored). */
+    /** Converts one persisted entity, carrying its measured battery deltas when stored. */
     fun fromEntity(entity: GamingSessionEntity): SessionInput = SessionInput(
         packageName = entity.packageName,
         startMs = entity.startMs,
         endMs = entity.endMs,
         profile = entity.profile,
+        batteryStartPct = entity.batteryStartPct,
+        batteryEndPct = entity.batteryEndPct,
     )
+
+    /**
+     * One-line human summary of a finished session from its MEASURED fields:
+     * duration always; battery drain and temperature peak only when they were
+     * actually recorded (otherwise the summary honestly says "Not recorded").
+     */
+    fun summarize(entity: GamingSessionEntity): String {
+        if (entity.endMs <= entity.startMs) return "Session not finished"
+        val mins = (entity.endMs - entity.startMs) / 60_000
+        val secs = ((entity.endMs - entity.startMs) / 1_000) % 60
+        val duration = if (mins > 0) "${mins}m ${secs}s" else "${secs}s"
+        val drain = if (entity.batteryStartPct != null && entity.batteryEndPct != null)
+            "battery ${entity.batteryStartPct}% → ${entity.batteryEndPct}% (−${entity.batteryStartPct - entity.batteryEndPct}%)"
+            else "battery not recorded"
+        val peak = entity.peakTempC?.let { String.format("peak %.1f°C", it) } ?: "temp not recorded"
+        return "$duration · $drain · $peak"
+    }
 
     fun fromEntities(entities: List<GamingSessionEntity>): List<SessionInput> =
         entities.map(::fromEntity)

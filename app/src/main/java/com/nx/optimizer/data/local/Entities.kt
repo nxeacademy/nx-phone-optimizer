@@ -26,7 +26,14 @@ data class GameEntity(@PrimaryKey val packageName: String, val label: String, va
 
 @Entity(tableName = "gaming_sessions")
 data class GamingSessionEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val packageName: String,
-    val startMs: Long, val endMs: Long, val profile: String)
+    val startMs: Long, val endMs: Long, val profile: String,
+    // Measured session deltas (v1.1.1): captured by the floating sidebar from real
+    // BatteryManager readings at start/end plus the peak battery temperature its
+    // sampler observed during the session. Null when a session was recorded
+    // without them (in-app sessions reconstruct the same figures from the
+    // device-metrics table instead) — never estimated or invented.
+    val batteryStartPct: Int? = null, val batteryEndPct: Int? = null,
+    val startTempC: Double? = null, val endTempC: Double? = null, val peakTempC: Double? = null)
 
 @Entity(tableName = "security_audits")
 data class SecurityAuditEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val timestamp: Long,
@@ -104,7 +111,7 @@ data class StorageScanEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, 
 }
 
 @Database(entities = [DeviceMetricEntity::class, BenchmarkEntity::class, GameEntity::class,
-    GamingSessionEntity::class, SecurityAuditEntity::class, OptimizationEntity::class, NetworkTestEntity::class, StorageScanEntity::class], version = 3, exportSchema = false)
+    GamingSessionEntity::class, SecurityAuditEntity::class, OptimizationEntity::class, NetworkTestEntity::class, StorageScanEntity::class], version = 4, exportSchema = false)
 abstract class NxDatabase : RoomDatabase() {
     abstract fun metricDao(): MetricDao
     abstract fun benchmarkDao(): BenchmarkDao

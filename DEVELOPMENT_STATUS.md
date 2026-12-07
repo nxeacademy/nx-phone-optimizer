@@ -53,3 +53,13 @@ AGP 8.13.2 · Kotlin 2.2.21 · KSP 2.2.21-2.0.4 · Compose BOM 2025.10.01 · Roo
 - Fixes this pass: session double-insert, missing room.Update import, Benchmark
   kernel/sweep ViewModel members, AppSmokeTest main-thread polling (60s),
   FileProvider paths for backup share, sidebar session recording + auto-profiler.
+
+## v1.1.1 GAME MODE DEEP PASS (2026-12-07)
+- Boss superseded the smoke-test gate (rotating TCG-emulator navigation
+  timeouts); gate = CI build job green. v1.1.0 was released by the parent.
+- Shipped: ProfileBehavior-driven profiles, whole-session sampler with measured
+  deltas (DB v4), WorkManager session recording, per-game brightness memory,
+  crosshair overlay, history-aware auto-profiler, screenshot deep link,
+  GamesViewModel IO fix (from the final v1.1.0 pass).
+- Local JVM verification: ProfileBehaviorTest 4 OK, GameAutoProfilerHistoryTest
+  5 OK, SessionSummarizeTest 4 OK (entity stub compile; real entity via CI).

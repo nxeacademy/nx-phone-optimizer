@@ -282,7 +282,12 @@ fun GamingSessionSection() {
             }, Modifier.fillMaxWidth()) { Text("End session") }
         }
         sessions.filter { it.endMs > 0 }.take(5).forEach { sh ->
-            Text("${sh.packageName} · ${sh.profile} · ${(sh.endMs - sh.startMs) / 60000}m", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            // Sidebar-recorded sessions carry measured deltas (battery + peak temp)
+            // on the row itself — show the honest summary for those.
+            val line = if (sh.batteryStartPct != null || sh.peakTempC != null)
+                "${sh.packageName} · ${sh.profile} · ${com.nx.optimizer.domain.SessionAnalytics.summarize(sh)}"
+                else "${sh.packageName} · ${sh.profile} · ${(sh.endMs - sh.startMs) / 60000}m"
+            Text(line, style = MaterialTheme.typography.bodySmall, color = NxMuted)
         }
     }
 }

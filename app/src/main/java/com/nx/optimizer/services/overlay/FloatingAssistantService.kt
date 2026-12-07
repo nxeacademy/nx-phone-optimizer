@@ -56,8 +56,16 @@ class FloatingAssistantService : Service() {
     private var profile = "Balanced"
     private var savedBrightnessMode = -1
     private var savedBrightness = -1
+    // Measured session deltas (v1.1.1): real BatteryManager readings only.
+    private var startBatteryPct = -1
+    private var startTempC = -1.0
+    private var peakTempC = -1.0
+    private var thermalWarned = false
+    private var crosshair: View? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object { const val PREFS_GAME_BRIGHTNESS = "nx_game_brightness" }
 
     private fun overlayType(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -82,6 +90,7 @@ class FloatingAssistantService : Service() {
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         sessionStart = System.currentTimeMillis()
+        DeviceMetrics.snapshot(this).let { startBatteryPct = it.battery.pct; startTempC = it.battery.tempC; peakTempC = it.battery.tempC }
         sessionPackage = runCatching { com.nx.optimizer.platform.UsageStatsHelper.currentForegroundPackage(this) }.getOrNull()
         // Automatic profile selection: if the foreground game has a saved NX profile,
         // the sidebar adopts it (the Game Library editor is the source of truth).
@@ -97,12 +106,20 @@ class FloatingAssistantService : Service() {
                         // low-battery safety rules can override the saved profile; the status
                         // line always says why.
                         val snap = DeviceMetrics.snapshot(this@FloatingAssistantService)
+                        // History-aware: this game's own recorded temperature peaks
+                        // (measured by past sidebar sessions) feed the decision.
+                        val peaks = appRef.repository.sessions.recent(200).first()
+                            .filter { it.packageName == pkg }.mapNotNull { it.peakTempC }
+                        val history = com.nx.optimizer.domain.GameAutoProfiler.HistoryStats(
+                            sessionsWithTemp = peaks.size,
+                            averagePeakTempC = if (peaks.isEmpty()) null else peaks.average())
                         val decision = com.nx.optimizer.domain.GameAutoProfiler.decide(
                             savedProfile = match?.profile,
                             category = match?.category,
                             state = com.nx.optimizer.domain.GameAutoProfiler.DeviceState(
                                 batteryPct = snap.battery.pct, batteryTempC = snap.battery.tempC,
-                                thermalStatus = maxOf(0, snap.thermalStatus), charging = snap.battery.charging))
+                                thermalStatus = maxOf(0, snap.thermalStatus), charging = snap.battery.charging),
+                            history = history)
                         if (decision.profile != profile) {
                             profile = decision.profile
                             getSharedPreferences("nx_overlay", MODE_PRIVATE).edit().putString("profile", profile).apply()
@@ -110,12 +127,22 @@ class FloatingAssistantService : Service() {
                         if (match != null || decision.overridden) {
                             handler.post { setStatus("Profile '${decision.profile}' — ${decision.reason}") }
                         }
+                        // Per-game brightness memory: a level the user set for THIS
+                        // game in a past session is re-applied automatically.
+                        val remembered = getSharedPreferences(PREFS_GAME_BRIGHTNESS, MODE_PRIVATE).getInt(pkg, -1)
+                        if (remembered in 10..255) {
+                            handler.post {
+                                applyBrightnessAbsolute(remembered)
+                                setStatus("Applied your remembered brightness ($remembered) for this game.")
+                            }
+                        }
                     }
                 }
             }
         }
         profile = getSharedPreferences("nx_overlay", MODE_PRIVATE).getString("profile", "Balanced") ?: "Balanced"
         buildRail()
+        if (getSharedPreferences("nx_overlay", MODE_PRIVATE).getBoolean("crosshair_on", false)) toggleCrosshair()
         tick()
     }
 
@@ -196,6 +223,7 @@ class FloatingAssistantService : Service() {
         p.addView(panelButton("Brightness +") { adjustBrightness(+30) })
         p.addView(panelButton("Brightness -") { adjustBrightness(-30) })
         p.addView(panelButton("Focus / Do Not Disturb") { openDndSettings() })
+        p.addView(panelButton(if (crosshair != null) "Crosshair: ON (tap to hide)" else "Crosshair: OFF (tap to show)") { toggleCrosshair(); togglePanel(); togglePanel() })
         p.addView(panelButton("Screenshot") { screenshotNote() })
         p.addView(panelButton("Open NX app") { runCatching { startActivity(Intent(this, com.nx.optimizer.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
         p.addView(panelButton("Display settings (refresh rate / timeout)") { runCatching { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
@@ -219,7 +247,20 @@ class FloatingAssistantService : Service() {
     }
 
     private val ticker = object : Runnable {
-        override fun run() { if (panel != null) refreshMetrics(); handler.postDelayed(this, 2000) }
+        override fun run() {
+            // The sampler runs for the WHOLE session (not only while the panel is
+            // open): it tracks the peak battery temperature the session record
+            // will honestly report, and applies the active profile's refresh
+            // interval + thermal warning threshold (domain/ProfileBehavior).
+            val s = DeviceMetrics.snapshot(this@FloatingAssistantService)
+            if (s.battery.tempC > peakTempC) peakTempC = s.battery.tempC
+            if (!thermalWarned && com.nx.optimizer.domain.ProfileBehavior.shouldWarnTemp(profile, s.battery.tempC)) {
+                thermalWarned = true
+                if (panel != null) setStatus("Thermal warning: battery at ${String.format("%.1f°C", s.battery.tempC)} under the $profile profile threshold.")
+            }
+            if (panel != null) refreshMetrics()
+            handler.postDelayed(this, com.nx.optimizer.domain.ProfileBehavior.forProfile(profile).metricsRefreshMs)
+        }
     }
     private fun tick() { handler.post(ticker) }
 
@@ -240,11 +281,10 @@ class FloatingAssistantService : Service() {
     private fun cycleProfile() {
         profile = when (profile) { "Balanced" -> "Performance"; "Performance" -> "Battery Saver"; else -> "Balanced" }
         getSharedPreferences("nx_overlay", MODE_PRIVATE).edit().putString("profile", profile).apply()
-        when (profile) {
-            "Battery Saver" -> adjustBrightness(-40)
-            "Performance" -> setStatus("Performance profile selected. NX does not overclock — it keeps Balanced system behaviour and flags thermal risk live.")
-            else -> setStatus("Balanced profile selected.")
-        }
+        thermalWarned = false // re-arm the thermal warning for the new profile's threshold
+        val behavior = com.nx.optimizer.domain.ProfileBehavior.forProfile(profile)
+        if (behavior.brightnessDeltaOnApply != 0) adjustBrightness(behavior.brightnessDeltaOnApply)
+        setStatus(behavior.description)
         refreshMetrics()
     }
 
@@ -261,9 +301,26 @@ class FloatingAssistantService : Service() {
             }
             Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
             val cur = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
-            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, (cur + delta).coerceIn(10, 255))
-            setStatus("Brightness set to ${(cur + delta).coerceIn(10, 255)} (restored when the assistant stops).")
+            val target = (cur + delta).coerceIn(10, 255)
+            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, target)
+            // Per-game brightness memory: manual levels are remembered per game.
+            sessionPackage?.let { getSharedPreferences(PREFS_GAME_BRIGHTNESS, MODE_PRIVATE).edit().putInt(it, target).apply() }
+            setStatus("Brightness set to $target (restored when the assistant stops${if (sessionPackage != null) "; remembered for this game" else ""}).")
         } catch (e: Exception) { setStatus("Brightness unavailable: ${e.message}") }
+    }
+
+    /** Applies an absolute brightness level (per-game memory restore). Same
+     * permission handling and original-value capture as [adjustBrightness]. */
+    private fun applyBrightnessAbsolute(level: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(this)) return
+        try {
+            if (savedBrightness < 0) {
+                savedBrightnessMode = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE)
+                savedBrightness = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+            }
+            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, level.coerceIn(10, 255))
+        } catch (e: Exception) { /* status already reported by caller path */ }
     }
 
     private fun openDndSettings() {
@@ -283,7 +340,36 @@ class FloatingAssistantService : Service() {
 
     private fun screenshotNote() {
         setStatus("Opening NX — grant the one-time screenshot consent in Floating Assistant Settings. Nothing is captured silently.")
-        runCatching { startActivity(Intent(this, com.nx.optimizer.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching { startActivity(Intent(this, com.nx.optimizer.MainActivity::class.java)
+            .putExtra("nx_route", "overlay_settings").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /** Center-screen crosshair overlay (FPS players use it as an aim reference on
+     * games without a built-in crosshair). Purely visual: NOT_TOUCHABLE, never
+     * reads or affects the game. */
+    private fun toggleCrosshair() {
+        val w = wm ?: return
+        if (crosshair != null) {
+            runCatching { w.removeView(crosshair) }; crosshair = null
+            getSharedPreferences("nx_overlay", MODE_PRIVATE).edit().putBoolean("crosshair_on", false).apply()
+            setStatus("Crosshair hidden."); return
+        }
+        val sizePx = (resources.displayMetrics.density * 54).toInt()
+        val view = object : View(this) {
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                val paint = android.graphics.Paint().apply { color = Color.parseColor("#32D8FF"); strokeWidth = 3f; style = android.graphics.Paint.Style.STROKE }
+                val cx = width / 2f; val cy = height / 2f
+                canvas.drawLine(cx - 20f, cy, cx - 6f, cy, paint); canvas.drawLine(cx + 6f, cy, cx + 20f, cy, paint)
+                canvas.drawLine(cx, cy - 20f, cx, cy - 6f, paint); canvas.drawLine(cx, cy + 6f, cx, cy + 20f, paint)
+                paint.style = android.graphics.Paint.Style.FILL; canvas.drawCircle(cx, cy, 2.5f, paint)
+            }
+        }
+        val params = WindowManager.LayoutParams(sizePx, sizePx, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.CENTER }
+        runCatching { w.addView(view, params); crosshair = view }
+        getSharedPreferences("nx_overlay", MODE_PRIVATE).edit().putBoolean("crosshair_on", true).apply()
+        setStatus("Crosshair shown (visual only — it cannot affect the game).")
     }
 
     override fun onDestroy() {
@@ -293,20 +379,20 @@ class FloatingAssistantService : Service() {
         val pkg = sessionPackage
         val durationMs = System.currentTimeMillis() - sessionStart
         if (pkg != null && durationMs >= 30_000L && sessionStart > 0L) {
-            val app = applicationContext as? com.nx.optimizer.NXOptimizerApp
-            val usedProfile = profile
-            val start = sessionStart
-            val end = System.currentTimeMillis()
-            if (app != null) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    runCatching {
-                        app.repository.sessions.record(
-                            com.nx.optimizer.data.local.GamingSessionEntity(
-                                packageName = pkg, startMs = start, endMs = end, profile = usedProfile))
-                    }
-                }
-            }
+            // Durable recording via WorkManager (the old fire-and-forget coroutine
+            // could lose the session if the process died in onDestroy). Deltas are
+            // the real readings sampled at start, the tracked peak, and now.
+            val endSnap = runCatching { DeviceMetrics.snapshot(this) }.getOrNull()
+            com.nx.optimizer.services.monitoring.SessionRecordWorker.enqueue(this,
+                com.nx.optimizer.data.local.GamingSessionEntity(
+                    packageName = pkg, startMs = sessionStart, endMs = System.currentTimeMillis(), profile = profile,
+                    batteryStartPct = startBatteryPct.takeIf { it >= 0 },
+                    batteryEndPct = endSnap?.battery?.pct,
+                    startTempC = startTempC.takeIf { it >= 0 },
+                    endTempC = endSnap?.battery?.tempC,
+                    peakTempC = peakTempC.takeIf { it >= 0 }))
         }
+        crosshair?.let { runCatching { wm?.removeView(it) } }; crosshair = null
         handler.removeCallbacksAndMessages(null)
         // Restore brightness changed during the session.
         if (savedBrightness >= 0 && Settings.System.canWrite(this)) {

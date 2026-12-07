@@ -33,6 +33,29 @@ object GameAutoProfiler {
     const val BALANCED = "Balanced"
     const val BATTERY_SAVER = "Battery Saver"
 
+    /** Measured history for one game, from its recorded sessions (sidebar-measured peaks). */
+    data class HistoryStats(val sessionsWithTemp: Int, val averagePeakTempC: Double?)
+
+    /**
+     * History-aware decision: same safety rules as [decide], plus one
+     * evidence-based rule — if this game's RECORDED sessions repeatedly ran
+     * hot (average peak ≥ 44°C over ≥2 sessions) and the chosen profile is
+     * Performance, step down to Balanced and say why, citing the measured
+     * peaks. Thermal throttling means the Performance label was not buying
+     * real performance anyway; the suggestion comes from the user's own
+     * recorded data, not a generic heuristic.
+     */
+    fun decide(savedProfile: String?, category: String?, state: DeviceState, history: HistoryStats): Decision {
+        val base = decide(savedProfile, category, state)
+        val avgPeak = history.averagePeakTempC
+        if (base.profile == PERFORMANCE && history.sessionsWithTemp >= 2 && avgPeak != null && avgPeak >= 44.0) {
+            return Decision(BALANCED,
+                String.format("Stepped down from Performance: this game's recorded sessions peaked at %.1f°C on average — it thermally throttles, so Balanced avoids wasted heat.", avgPeak),
+                overridden = true)
+        }
+        return base
+    }
+
     fun decide(savedProfile: String?, category: String?, state: DeviceState): Decision {
         if (state.thermalStatus >= 3 || state.batteryTempC >= 45.0) {
             return Decision(BATTERY_SAVER,

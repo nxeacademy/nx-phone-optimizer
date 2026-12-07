@@ -7,7 +7,7 @@ import com.nx.optimizer.data.local.NxDatabase
 /** Composition root: owns the Room database and exposes one repository per domain. */
 class NxRepository private constructor(context: Context) {
     private val db: NxDatabase = Room.databaseBuilder(context.applicationContext, NxDatabase::class.java, "nx_optimizer.db")
-        .fallbackToDestructiveMigration(true).build() // v1->v2 added tables; local history is re-recordable (documented in QA_AUDIT.md)
+        .fallbackToDestructiveMigration(true).build() // v1->v2 added tables; v4 adds measured session-delta columns; local history is re-recordable (documented in QA_AUDIT.md)
 
     val metrics = MetricRepository(db.metricDao())
     val benchmarks = BenchmarkRepository(db.benchmarkDao())
