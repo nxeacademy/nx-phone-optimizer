@@ -19,6 +19,7 @@ import androidx.navigation.compose.rememberNavController
 import com.nx.optimizer.data.dataStore
 import com.nx.optimizer.nativecore.NativeBridge
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import com.nx.optimizer.presentation.screens.*
 import com.nx.optimizer.presentation.theme.NXOptimizerTheme
 import kotlinx.coroutines.delay
@@ -53,8 +54,15 @@ fun NxApp() {
                 composable("splash") {
                     val splashCtx = androidx.compose.ui.platform.LocalContext.current
                     LaunchedEffect(Unit) {
-                        delay(1200)
-                        val onboarded = try { splashCtx.dataStore.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("onboarded")] ?: false } catch (e: Exception) { false }
+                        // Real-time wait + read OFF the composition frame clock: delay() inside
+                        // withContext(Dispatchers.Default) uses the default executor, not the
+                        // MonotonicFrameClock — under instrumentation the frame clock may never
+                        // tick (frozen splash), and splash timing should not depend on frame
+                        // pacing for real users either. Navigation itself stays on Main.
+                        val onboarded = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            delay(1200)
+                            try { splashCtx.dataStore.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("onboarded")] ?: false } catch (e: Exception) { false }
+                        }
                         // Launcher shortcuts pass nx_route (dashboard/games); honoured only for
                         // returning users — first run always goes through onboarding.
                         val shortcutRoute = (splashCtx as? android.app.Activity)?.intent?.getStringExtra("nx_route")
