@@ -52,7 +52,7 @@ class HubNavigationTest {
         // benchmark-only button labels disappearing; then scroll back to
         // the top so the hub title is composed again and assert it.
         var act: MainActivity? = null
-        rule.scenario.onActivity { act = it }
+        rule.activityRule.scenario.onActivity { act = it }
         rule.runOnUiThread { act!!.onBackPressedDispatcher.onBackPressed() }
         rule.waitUntil(timeoutMillis = 30_000) {
             !exists("Run benchmark", substring = true) && !exists("Native engine unavailable") &&
