@@ -48,15 +48,8 @@ class NavigationTest {
         // The tab is matched by text AND click action: a plain text match could
         // resolve to a non-clickable node and silently no-op (observed in CI:
         // the app sat idle on the dashboard for the full timeout).
-        rule.clickNodeWithTouch(hasText("Games") and hasClickAction())
-        try {
-            awaitConditionWithIdle(rule, "games tab", timeoutMillis = 90_000) { exists("Game Library") }
-        } catch (e: AssertionError) {
-            // Diagnostic: dump the full tree so the CI logcat shows what was on
-            // screen and where the Games tab node actually sits.
-            try { rule.onRoot(useUnmergedTree = true).printToLog("NXNAV") } catch (t: Throwable) { android.util.Log.e("NXNAV", "dump failed", t) }
-            throw e
-        }
+        awaitNavigation(rule, "games tab", timeoutMillis = 90_000,
+            click = { rule.clickNodeWithTouch(hasText("Games") and hasClickAction()) }) { exists("Game Library") }
         rule.clickNodeWithTouch(hasText("Home") and hasClickAction())
         awaitConditionWithIdle(rule, "back home", timeoutMillis = 30_000) { exists("Home") }
     }

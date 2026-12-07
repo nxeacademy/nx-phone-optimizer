@@ -41,18 +41,19 @@ class HubNavigationTest {
         // 2) Bottom "All" tab opens the module hub. Matched by text + click action:
         // a plain text match can resolve to a non-clickable node and silently
         // no-op (same failure NavigationTest had on the Games tab, run 47742141485).
-        rule.clickNodeWithTouch(hasText("All") and hasClickAction())
-        awaitConditionWithIdle(rule, "hub", timeoutMillis = 60_000) { exists("All Modules (26 screens)") }
+        awaitNavigation(rule, "hub", timeoutMillis = 90_000,
+            click = { rule.clickNodeWithTouch(hasText("All") and hasClickAction()) }) { exists("All Modules (26 screens)") }
         rule.onNodeWithText("All Modules (26 screens)").assertIsDisplayed()
 
         // 3) Scroll the hub list to the Benchmark row (row text is
         // "20.  Benchmark Center") and tap it.
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Benchmark Center", substring = true))
-        rule.clickNodeWithTouch(hasText("Benchmark Center", substring = true) and hasClickAction())
+        awaitNavigation(rule, "benchmark screen", timeoutMillis = 90_000,
+            click = {
+                runCatching { rule.onNode(hasScrollAction()).performScrollToNode(hasText("Benchmark Center", substring = true)) }
+                rule.clickNodeWithTouch(hasText("Benchmark Center", substring = true) and hasClickAction())
+            }) { exists("Run benchmark", substring = true) || exists("Native engine unavailable") }
 
-        // 4) Benchmark screen: its "Run benchmark" button (or the honest
-        // "Native engine unavailable" fallback label) only exists there.
-        awaitConditionWithIdle(rule, "benchmark screen", timeoutMillis = 30_000) { exists("Run benchmark", substring = true) || exists("Native engine unavailable") }
+        // 4) Benchmark screen reached: its title is composed there.
         rule.onNodeWithText("Benchmark Center", substring = true).assertIsDisplayed()
 
         // 5) System back returns to the hub. "Benchmark Center" also exists

@@ -50,3 +50,39 @@ fun awaitConditionWithIdle(
         fail("Timed out after ${timeoutMillis}ms waiting for: $description")
     }
 }
+
+/**
+ * Click-and-retry navigation driver: performs [click], polls [condition],
+ * and re-clicks every ~2s until the condition holds or the deadline passes.
+ *
+ * Why: on the CI emulator, a single tap on a bottom-navigation item is
+ * intermittently lost (window-focus races between sequentially launched
+ * test activities) — the app then sits idle on the previous screen for the
+ * whole timeout. This was observed alternately on the Games tab
+ * (NavigationTest) and the All tab (HubNavigationTest) across many runs,
+ * with both semantics clicks and touch injection. Re-clicking is safe:
+ * tab navigation is idempotent (the app's open() guard ignores navigating
+ * to the current route).
+ */
+fun awaitNavigation(
+    rule: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>,
+    description: String,
+    timeoutMillis: Long = 90_000,
+    click: () -> Unit,
+    condition: () -> Boolean
+) {
+    val deadline = System.currentTimeMillis() + timeoutMillis
+    var lastClick = 0L
+    while (System.currentTimeMillis() < deadline) {
+        if (runCatching { condition() }.getOrDefault(false)) return
+        if (System.currentTimeMillis() - lastClick > 2_000) {
+            runCatching { click() }
+            lastClick = System.currentTimeMillis()
+        }
+        runCatching { rule.waitForIdle() }
+        Thread.sleep(250)
+    }
+    if (!runCatching { condition() }.getOrDefault(false)) {
+        fail("Timed out after ${timeoutMillis}ms waiting for: $description")
+    }
+}
