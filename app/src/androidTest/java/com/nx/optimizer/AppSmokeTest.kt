@@ -3,6 +3,7 @@ package com.nx.optimizer
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToLog
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,7 +23,7 @@ class AppSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Test fun appLaunchesToOnboarding() {
         rule.waitUntil(timeoutMillis = 60_000) {
-            try { rule.onNodeWithText("Welcome to NX").fetchSemanticsNode() != null } catch (e: Exception) { false }
+            rule.onAllNodesWithText("Welcome to NX").fetchSemanticsNodes().isNotEmpty()
         }
         // Diagnostic: dump the semantics tree to logcat so a failure shows what WAS on screen.
         try { rule.onRoot().printToLog("NXSMOKE") } catch (e: Exception) { android.util.Log.e("NXSMOKE", "tree dump failed", e) }

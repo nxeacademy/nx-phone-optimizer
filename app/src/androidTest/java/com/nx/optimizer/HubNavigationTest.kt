@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -24,7 +25,7 @@ class HubNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private fun exists(text: String, substring: Boolean = false): Boolean =
-        try { rule.onNodeWithText(text, substring = substring).fetchSemanticsNode() != null } catch (e: Exception) { false }
+        rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun hubOpensBenchmarkAndBackReturnsToHub() {
         // 1) Onboarding, then Skip to the dashboard shell.

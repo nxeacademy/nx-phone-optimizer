@@ -2,6 +2,7 @@ package com.nx.optimizer
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,7 +21,7 @@ class NavigationTest {
 
     @Test fun onboardingSkipReachesDashboardAndTabsWork() {
         rule.waitUntil(timeoutMillis = 60_000) {
-            try { rule.onNodeWithText("Welcome to NX").fetchSemanticsNode() != null } catch (e: Exception) { false }
+            rule.onAllNodesWithText("Welcome to NX").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Skip").performClick()
         // Bottom tab labels are Home/Games/Security/Battery/All (MainActivity TABS).

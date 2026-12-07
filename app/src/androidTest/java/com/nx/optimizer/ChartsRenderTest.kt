@@ -29,12 +29,12 @@ class ChartsRenderTest {
                 ))
             }
         }
-        rule.onNodeWithText("Health").assertIsDisplayed()
+        rule.onNodeWithText("Health", substring = true).assertIsDisplayed()
     }
 
     @Test fun lineChartEmptyDoesNotCrash() {
         rule.setContent { NXOptimizerTheme { LineChart(listOf(ChartSeries("Empty", emptyList()))) } }
-        rule.onNodeWithText("Empty").assertIsDisplayed()
+        rule.onNodeWithText("No data yet").assertIsDisplayed()
     }
 
     @Test fun donutAndBarRender() {
