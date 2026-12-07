@@ -28,10 +28,14 @@ class HubNavigationTest {
         rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun hubOpensBenchmarkAndBackReturnsToHub() {
-        // 1) Onboarding, then Skip to the dashboard shell.
-        awaitConditionWithIdle(rule, "onboarding") { exists("Welcome to NX") }
-        rule.onNodeWithText("Skip").performClick()
-        awaitConditionWithIdle(rule, "dashboard", timeoutMillis = 30_000) { exists("Home") }
+        // 1) Splash resolves to onboarding (first run) or straight to the dashboard
+        // shell (shared install: another test may already have completed onboarding —
+        // class execution order is not guaranteed). Skip only when onboarding shows.
+        // 120s budget: the first activity after install pays dexopt/profile-install
+        // costs on the TCG emulator (observed 60s timeouts in CI).
+        awaitConditionWithIdle(rule, "splash resolves", timeoutMillis = 120_000) { exists("Welcome to NX") || exists("Home") }
+        if (exists("Welcome to NX")) rule.onNodeWithText("Skip").performClick()
+        awaitConditionWithIdle(rule, "dashboard", timeoutMillis = 60_000) { exists("Home") }
 
         // 2) Bottom "All" tab opens the module hub.
         rule.onNodeWithText("All").performClick()

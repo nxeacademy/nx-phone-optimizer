@@ -31,7 +31,7 @@ class NavigationTest {
 
     @Test fun onboardingSkipReachesDashboardAndTabsWork() {
         // Splash resolves to onboarding (first run) or dashboard (returning user).
-        awaitConditionWithIdle(rule, "splash resolves", timeoutMillis = 60_000) {
+        awaitConditionWithIdle(rule, "splash resolves", timeoutMillis = 120_000) {
             exists("Welcome to NX") || exists("Home")
         }
         if (exists("Welcome to NX")) {
@@ -42,7 +42,7 @@ class NavigationTest {
         rule.onNodeWithText("Home").assertIsDisplayed()
         // Switch to the Games tab and back — both destinations must compose.
         rule.onNodeWithText("Games").performClick()
-        awaitConditionWithIdle(rule, "games tab", timeoutMillis = 30_000) { exists("Game Library") }
+        awaitConditionWithIdle(rule, "games tab", timeoutMillis = 90_000) { exists("Game Library") }
         rule.onNodeWithText("Home").performClick()
         awaitConditionWithIdle(rule, "back home", timeoutMillis = 30_000) { exists("Home") }
     }
