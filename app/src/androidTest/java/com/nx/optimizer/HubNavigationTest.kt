@@ -41,14 +41,14 @@ class HubNavigationTest {
         // 2) Bottom "All" tab opens the module hub. Matched by text + click action:
         // a plain text match can resolve to a non-clickable node and silently
         // no-op (same failure NavigationTest had on the Games tab, run 47742141485).
-        rule.onNode(hasText("All") and hasClickAction()).performClick()
+        rule.clickNodeWithTouch(hasText("All") and hasClickAction())
         awaitConditionWithIdle(rule, "hub", timeoutMillis = 60_000) { exists("All Modules (26 screens)") }
         rule.onNodeWithText("All Modules (26 screens)").assertIsDisplayed()
 
         // 3) Scroll the hub list to the Benchmark row (row text is
         // "20.  Benchmark Center") and tap it.
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Benchmark Center", substring = true))
-        rule.onNode(hasText("Benchmark Center", substring = true) and hasClickAction()).performClick()
+        rule.clickNodeWithTouch(hasText("Benchmark Center", substring = true) and hasClickAction())
 
         // 4) Benchmark screen: its "Run benchmark" button (or the honest
         // "Native engine unavailable" fallback label) only exists there.

@@ -46,9 +46,9 @@ class NavigationTest {
         // The tab is matched by text AND click action: a plain text match could
         // resolve to a non-clickable node and silently no-op (observed in CI:
         // the app sat idle on the dashboard for the full timeout).
-        rule.onNode(hasText("Games") and hasClickAction()).performClick()
+        rule.clickNodeWithTouch(hasText("Games") and hasClickAction())
         awaitConditionWithIdle(rule, "games tab", timeoutMillis = 90_000) { exists("Game Library") }
-        rule.onNode(hasText("Home") and hasClickAction()).performClick()
+        rule.clickNodeWithTouch(hasText("Home") and hasClickAction())
         awaitConditionWithIdle(rule, "back home", timeoutMillis = 30_000) { exists("Home") }
     }
 }
