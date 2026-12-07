@@ -7,6 +7,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -41,8 +43,13 @@ class HubNavigationTest {
         // 2) Bottom "All" tab opens the module hub. Matched by text + click action:
         // a plain text match can resolve to a non-clickable node and silently
         // no-op (same failure NavigationTest had on the Games tab, run 47742141485).
-        awaitNavigation(rule, "hub", timeoutMillis = 90_000,
-            click = { rule.clickNodeWithTouch(hasText("All") and hasClickAction()) }) { exists("All Modules (26 screens)") }
+        try {
+            awaitNavigation(rule, "hub", timeoutMillis = 90_000,
+                click = { rule.clickNodeWithTouch(hasText("All") and hasClickAction()) }) { exists("All Modules (26 screens)") }
+        } catch (e: AssertionError) {
+            try { rule.onRoot(useUnmergedTree = true).printToLog("NXHUB") } catch (t: Throwable) { android.util.Log.e("NXHUB", "dump failed", t) }
+            throw e
+        }
         rule.onNodeWithText("All Modules (26 screens)").assertIsDisplayed()
 
         // 3) Scroll the hub list to the Benchmark row (row text is
