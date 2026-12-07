@@ -24,3 +24,29 @@ fun awaitCondition(description: String, timeoutMillis: Long = 60_000, condition:
         fail("Timed out after ${timeoutMillis}ms waiting for: $description")
     }
 }
+
+/**
+ * Same polling, but each round also calls [waitForIdle] on the compose rule.
+ * Needed for flows driven by the composition's frame clock (the splash
+ * screen's delay(1200) before it navigates): with sleep-only polling the
+ * MainTestClock never advances and the delay never elapses (CI run
+ * 47726945635 — activity RESUMED, no crash, onboarding never composed).
+ * waitForIdle syncs through Espresso's main-looper queue, so the app's own
+ * main thread performs the navigation itself.
+ */
+fun awaitConditionWithIdle(
+    rule: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>,
+    description: String,
+    timeoutMillis: Long = 60_000,
+    condition: () -> Boolean
+) {
+    val deadline = System.currentTimeMillis() + timeoutMillis
+    while (System.currentTimeMillis() < deadline) {
+        if (runCatching { condition() }.getOrDefault(false)) return
+        runCatching { rule.waitForIdle() }
+        Thread.sleep(200)
+    }
+    if (!runCatching { condition() }.getOrDefault(false)) {
+        fail("Timed out after ${timeoutMillis}ms waiting for: $description")
+    }
+}
