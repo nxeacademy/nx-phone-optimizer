@@ -63,3 +63,13 @@ AGP 8.13.2 · Kotlin 2.2.21 · KSP 2.2.21-2.0.4 · Compose BOM 2025.10.01 · Roo
   GamesViewModel IO fix (from the final v1.1.0 pass).
 - Local JVM verification: ProfileBehaviorTest 4 OK, GameAutoProfilerHistoryTest
   5 OK, SessionSummarizeTest 4 OK (entity stub compile; real entity via CI).
+
+## v1.1.1 CORRECTION PASS (2026-12-07, Boss real-phone rejection)
+- Permission audit: manifest went from 6 declarations to the full mapped set
+  (see PermissionRequirements.kt + manifest comments); media permissions are
+  runtime-requested from Storage with reload-on-grant; Permission Center and
+  Overlay Settings re-check on ON_RESUME.
+- Game launch chain traced and rebuilt (GamesViewModel.launchGame).
+- Dead-button sweep: no empty onClick handlers / TODOs in main sources.
+- QA_AUDIT.md carries a correction note: the v1.1.0 audit overstated
+  real-device readiness because the manifest contract was never verified.

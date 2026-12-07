@@ -53,6 +53,15 @@ import java.util.Locale
 @Composable
 fun OverlaySettingsScreen(vm: com.nx.optimizer.presentation.viewmodels.OverlayViewModel = viewModel()) {
     val ctx = LocalContext.current
+    // Re-check the overlay grant on return from system Settings.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.refreshPermission()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val shotLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == android.app.Activity.RESULT_OK && res.data != null) {
@@ -100,6 +109,16 @@ fun OverlaySettingsScreen(vm: com.nx.optimizer.presentation.viewmodels.OverlayVi
 @Composable
 fun PermissionCenterScreen(vm: com.nx.optimizer.presentation.viewmodels.PermissionsViewModel = viewModel()) {
     val ctx = LocalContext.current
+    // Re-check every grant when returning from system Settings, so the states
+    // below are never stale after the user changes one (v1.1.1 correction).
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Permission Center") }
         item { NxCard {

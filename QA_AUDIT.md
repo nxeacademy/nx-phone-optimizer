@@ -22,6 +22,41 @@ kotlinc/JUnit and g++ host-test runs recorded in DEVELOPMENT_STATUS.md.
 | M Settings/Privacy | Implemented | DataStore prefs (theme, accent, interval, card toggles, notifications), background-monitoring toggle (MonitoringService), Permission Center (PermissionsViewModel, live states + deep links), Privacy Center: per-table inventory + per-table clear (all 8 repositories), export-my-data JSON, Backup & Restore (BackupManager round-trip), DataIntegrity check card, delete-all |
 | Screens (26) | Implemented | All 26 routes are real working screens; placeholder component was deleted in the v1.1.0 review pass; History rebuilt as unified filterable timeline; Onboarding 3-page with skip-persist; launcher shortcuts (dashboard/games) with route extras |
 
+
+## ⚠ CORRECTION (v1.1.1, 2026-12-07) — read this first
+Boss tested v1.1.0 on a REAL PHONE and rejected it: permissions missing,
+Game Mode launch unclear, features that could not work. He was right, and
+this audit's v1.1.0 version overstated real-device readiness: the code for
+several features existed, but the ANDROID MANIFEST did not declare the
+permissions those features require, so on a real device they could never
+run. Verification had covered code + emulator, not the manifest contract.
+
+Root causes found and fixed in v1.1.1:
+- SYSTEM_ALERT_WINDOW was NOT declared → FloatingAssistantService could
+  never draw the sidebar. Now declared; grant flow + ON_RESUME re-check.
+- PACKAGE_USAGE_STATS was NOT declared → usage access / game detection
+  could never be granted. Now declared.
+- QUERY_ALL_PACKAGES was NOT declared → on Android 11+ the Game Library's
+  installed-apps query returned almost nothing (library looked empty) and
+  the security inventory was blind. Now declared.
+- FOREGROUND_SERVICE_MEDIA_PROJECTION was NOT declared → ScreenshotService
+  (mediaProjection FGS type) would throw on Android 14+. Now declared.
+- ACCESS_NOTIFICATION_POLICY was NOT declared → sidebar DND control could
+  not be granted policy access. Now declared.
+- READ_MEDIA_IMAGES/VIDEO/AUDIO + READ_EXTERNAL_STORAGE were NOT declared
+  and never runtime-requested → MediaStore totals silently read zero.
+  Now declared + requested from the Storage screen with reload on grant.
+- Game Launch was a bare intent: no sidebar start, no overlay check,
+  silent no-op without a launch intent. Now a typed flow
+  (GamesViewModel.launchGame): intent check → overlay check with a working
+  grant button → sidebar start → game opens; every failure shows why.
+- Permission states now re-check on ON_RESUME (Permission Center, Overlay
+  Settings) instead of trusting a manual refresh.
+- Regression guard: ManifestPermissionsTest reads the real manifest and
+  fails if any permission in PermissionRequirements is undeclared.
+Remaining honest limits are unchanged (call blocker = default-dialer role;
+no per-app memory/FPS for other apps; SSID redaction; battery health %).
+
 ## Platform limitations (documented, never faked)
 - Call blocking: requires default-dialer role — explained in-app.
 - Per-app memory of OTHER apps, FPS of other apps, process killing: not possible

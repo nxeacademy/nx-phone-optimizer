@@ -1,12 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Minimal permissions only; special access (overlay, usage stats) is requested in-app, on demand. -->
+    <!-- Permission <-> feature map (audited v1.1.1 — v1.1.0 shipped WITHOUT several
+         of these, which silently disabled the features on real phones):
+         INTERNET / ACCESS_NETWORK_STATE - latency test + connectivity (Module I)
+         VIBRATE - warning notification vibration
+         POST_NOTIFICATIONS - battery/thermal warnings (runtime-requested, API 33+)
+         FOREGROUND_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE - MonitoringService +
+           FloatingAssistantService (specialUse subtype declared on each service)
+         FOREGROUND_SERVICE_MEDIA_PROJECTION - ScreenshotService (mediaProjection
+           type); without it startForeground throws on Android 14+
+         SYSTEM_ALERT_WINDOW - FloatingAssistantService overlay sidebar (Module D);
+           grant is via Settings, checked with Settings.canDrawOverlays
+         PACKAGE_USAGE_STATS - game detection, per-app usage, automatic profiles
+           (Modules C/I); grant via Usage Access settings, checked via AppOps
+         QUERY_ALL_PACKAGES - Game Library must SEE installed games (Android 11+
+           package visibility); also the security audit's app inventory (Module E)
+         ACCESS_NOTIFICATION_POLICY - sidebar focus mode sets the DND filter
+         READ_MEDIA_IMAGES / READ_MEDIA_VIDEO / READ_MEDIA_AUDIO (API 33+) and
+         READ_EXTERNAL_STORAGE (<= API 32) - MediaStore storage totals (Module H);
+           runtime-requested from the Storage screen, re-checked on return -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application
         android:name=".NXOptimizerApp"
         android:allowBackup="false"

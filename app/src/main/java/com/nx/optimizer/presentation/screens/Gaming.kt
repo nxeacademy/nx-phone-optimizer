@@ -76,6 +76,15 @@ fun GamesScreen(open: (String) -> Unit, vm: GamesViewModel = viewModel()) {
     val launchable = vm.launchable
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Game Library") }
+        item { vm.launchStatus?.let { status ->
+            NxCard {
+                Text(status, style = MaterialTheme.typography.bodySmall, color = if (vm.launchNeedsOverlay) NxAmber else NxGreen)
+                if (vm.launchNeedsOverlay) {
+                    Spacer(Modifier.height(6.dp))
+                    Button(onClick = { runCatching { ctx.startActivity(vm.overlaySettingsIntent(ctx)) } }, Modifier.fillMaxWidth()) { Text("Grant overlay permission") }
+                }
+            }
+        } }
         item { OutlinedTextField(value = vm.query, onValueChange = { vm.onQueryChange(it) }, label = { Text("Search games") }, modifier = Modifier.fillMaxWidth()) }
         item { Text("Launchable apps detected on this device. Mark any of them as a game, pick a profile (Balanced / Performance / Battery Saver), and launch it from here. NX does not overclock or guarantee FPS gains.", color = NxMuted, style = MaterialTheme.typography.bodySmall) }
         item { Button(onClick = { open("gaming_dash") }, Modifier.fillMaxWidth()) { Text("Open Gaming Dashboard") } }
@@ -157,7 +166,7 @@ fun GamesScreen(open: (String) -> Unit, vm: GamesViewModel = viewModel()) {
             NxCard { Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column { Text(label, fontWeight = FontWeight.SemiBold); Text(pkg, style = MaterialTheme.typography.bodySmall, color = NxMuted) }
-                    TextButton(onClick = { ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it) } }) { Text("Launch") }
+                    TextButton(onClick = { vm.launchGame(ctx, pkg, label) }) { Text("Launch") }
                 }
                 // Per-game session totals, grouped by package from the recorded
                 // sessions — only shown when this game actually has sessions.

@@ -200,6 +200,59 @@ class GamesViewModel(app: Application) : AndroidViewModel(app) {
     // Usage-detection helpers used by the "Detected by usage" card.
     // ------------------------------------------------------------------
 
+    // ------------------------------------------------------------------
+    // Launch flow (v1.1.1 correction): the v1.1.0 Launch button fired a bare
+    // intent — it never started the floating sidebar, never checked the
+    // overlay permission, and silently did nothing when a game had no
+    // launch intent. The flow now returns an explicit result the UI renders.
+    // ------------------------------------------------------------------
+
+    sealed interface LaunchResult {
+        data class Launched(val label: String) : LaunchResult
+        data class NeedsOverlay(val label: String) : LaunchResult
+        data class NotLaunchable(val label: String) : LaunchResult
+        data class Failed(val label: String, val reason: String) : LaunchResult
+    }
+
+    var launchStatus by mutableStateOf<String?>(null)
+        private set
+    var launchNeedsOverlay by mutableStateOf(false)
+        private set
+
+    /**
+     * Launch [packageName]: verify a launch intent exists, verify the overlay
+     * permission (the sidebar is the point of launching from NX), start the
+     * FloatingAssistantService, then open the game. Every failure is a typed
+     * result with a user-facing status — never a silent no-op.
+     */
+    fun launchGame(context: Context, packageName: String, label: String) {
+        val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+        if (intent == null) {
+            launchStatus = "$label has no launchable entry point on this device — it cannot be opened."
+            launchNeedsOverlay = false
+            return
+        }
+        if (!android.provider.Settings.canDrawOverlays(context)) {
+            launchStatus = "The gaming sidebar needs the 'Display over other apps' permission before $label can launch with NX. Grant it, then tap Launch again."
+            launchNeedsOverlay = true
+            return
+        }
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(
+                context, Intent(context, com.nx.optimizer.services.overlay.FloatingAssistantService::class.java))
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            launchStatus = "Launched $label with the NX sidebar. Session recording starts when the sidebar detects the game (usage access on)."
+            launchNeedsOverlay = false
+        } catch (e: Exception) {
+            launchStatus = "Could not launch $label: ${e.message}"
+            launchNeedsOverlay = false
+        }
+    }
+
+    fun overlaySettingsIntent(context: Context): Intent =
+        Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            android.net.Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     /** Package names of every launchable app, for intersecting with usage. */
     fun launchablePackages(): Set<String> = launchableAll.map { it.second }.toSet()
 

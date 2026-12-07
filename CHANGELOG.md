@@ -20,7 +20,18 @@
 - Fixes: gaming-session double-insert; sidebar sessions now recorded; smoke-test
   threading/timing hardening.
 
-## 1.1.1 — 2026-12-07 (Game Mode deep pass)
+## 1.1.1 — 2026-12-07 (CORRECTION + Game Mode deep pass)
+- CRITICAL real-phone fixes: the manifest now declares the permissions the
+  features always required — SYSTEM_ALERT_WINDOW (sidebar), PACKAGE_USAGE_STATS
+  (game detection), QUERY_ALL_PACKAGES (Game Library visibility),
+  ACCESS_NOTIFICATION_POLICY (DND), FOREGROUND_SERVICE_MEDIA_PROJECTION
+  (screenshot service), READ_MEDIA_* / READ_EXTERNAL_STORAGE (media totals,
+  now also runtime-requested from the Storage screen with reload on grant).
+  In v1.1.0 these features could not work on a real device; sorry, Boss.
+- Game launch is a real flow: launch-intent check → overlay-permission check
+  with working grant button → sidebar starts → game opens; failures explain
+  themselves. Permission screens re-check grants on return from Settings.
+- ManifestPermissionsTest guards the permission contract in CI.
 - Profiles now DO things (domain/ProfileBehavior, single source of truth):
   Performance = 1s metric refresh + thermal warnings at 40°C; Balanced = 2s/43°C;
   Battery Saver = 4s refresh + one-step dim on apply + warnings at 45°C.

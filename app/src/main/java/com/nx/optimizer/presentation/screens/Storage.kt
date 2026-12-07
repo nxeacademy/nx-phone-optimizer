@@ -54,6 +54,16 @@ import java.util.Locale
 
 @Composable
 fun StorageScreen(vm: StorageViewModel = viewModel()) {
+    // Media access (v1.1.1 correction): MediaStore totals need a runtime media
+    // permission; without it they read as zero, which looked like a dead
+    // feature on real phones. The card below requests it and reloads on grant.
+    val mediaCtx = LocalContext.current
+    var mediaGranted by remember { mutableStateOf(vm.mediaPermissionsGranted(mediaCtx)) }
+    val mediaLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        mediaGranted = vm.mediaPermissionsGranted(mediaCtx)
+        if (mediaGranted) vm.refreshStorage()
+    }
     // All one-shot reads (primary totals, volumes, media totals, sandbox
     // files), the SAF scan state and the scan-history flow now live in
     // StorageViewModel; this composable only renders the VM's state.
@@ -73,6 +83,12 @@ fun StorageScreen(vm: StorageViewModel = viewModel()) {
     val mergedLargest: List<Pair<com.nx.optimizer.domain.ScannedFile, String>> = vm.mergedLargest
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Storage Manager") }
+        if (!mediaGranted) item { NxCard {
+            Text("Media access needed for photo/video/audio totals", fontWeight = FontWeight.SemiBold)
+            Text("Android requires your permission before NX can count media files via MediaStore. Without it, the media totals below honestly show zero — nothing else on this screen is affected.", style = MaterialTheme.typography.bodySmall, color = NxMuted)
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = { mediaLauncher.launch(com.nx.optimizer.platform.PermissionRequirements.mediaPermissionsForSdk(android.os.Build.VERSION.SDK_INT).toTypedArray()) }, Modifier.fillMaxWidth()) { Text("Grant media access") }
+        } }
         item { NxCard { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             MetricRing("Used", "${st.usedPct.toInt()}%", (st.usedPct / 100).toFloat(), NxCyan)
             Column { MetricRow("Total", Compat.formatBytes(st.total)); MetricRow("Used", Compat.formatBytes(st.used)); MetricRow("Free", Compat.formatBytes(st.free)) }

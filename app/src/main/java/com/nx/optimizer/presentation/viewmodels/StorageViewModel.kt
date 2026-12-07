@@ -107,10 +107,20 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
         ownFiles = loadOwnFiles(context)
     }
 
-    /** Re-reads the primary-volume snapshot (the init-time read, again). */
+    /** Re-reads the primary-volume snapshot AND the MediaStore totals (the
+     * media reload matters after the user grants media access at runtime —
+     * v1.1.0 never requested it, so the totals silently stayed at zero). */
     fun refreshStorage() {
+        val context: Context = getApplication()
         storage = DeviceMetrics.storage()
+        mediaTotals = loadMediaTotals(context)
     }
+
+    /** Media access state for the Storage screen's permission card. */
+    fun mediaPermissionsGranted(context: Context): Boolean =
+        com.nx.optimizer.platform.PermissionRequirements.mediaPermissionsForSdk(android.os.Build.VERSION.SDK_INT)
+            .any { androidx.core.content.ContextCompat.checkSelfPermission(context, it) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED }
 
     // ------------------------------------------------------------------
     // MediaStore totals.
