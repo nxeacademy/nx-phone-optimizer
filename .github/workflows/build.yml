@@ -90,7 +90,7 @@ jobs:
           api-level: 26
           arch: x86_64
           script: |
-            ./gradlew connectedDebugAndroidTest || (adb logcat -d | tail -50; exit 1)
+            ./gradlew connectedDebugAndroidTest || (adb logcat -d > logcat-full.txt; exit 1)
             adb install -r apks/debug/app-debug.apk
             adb shell am start -W -n com.nx.optimizer/.MainActivity
             sleep 8
@@ -98,3 +98,14 @@ jobs:
             adb logcat -d > logcat.txt || true
             if grep -iE "FATAL EXCEPTION" logcat.txt | grep -qi "nx.optimizer"; then echo "FATAL crash found"; exit 1; fi
             echo "SMOKE_OK app launched, no fatal crash for com.nx.optimizer"
+      - name: Upload instrumentation results (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumentation-results
+          path: |
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+            logcat-full.txt
+            logcat.txt
+          if-no-files-found: warn
