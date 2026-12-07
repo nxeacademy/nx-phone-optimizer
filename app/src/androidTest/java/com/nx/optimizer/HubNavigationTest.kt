@@ -1,6 +1,7 @@
 package com.nx.optimizer
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -37,15 +38,17 @@ class HubNavigationTest {
         if (exists("Welcome to NX")) rule.onNodeWithText("Skip").performClick()
         awaitConditionWithIdle(rule, "dashboard", timeoutMillis = 60_000) { exists("Home") }
 
-        // 2) Bottom "All" tab opens the module hub.
-        rule.onNodeWithText("All").performClick()
-        awaitConditionWithIdle(rule, "hub", timeoutMillis = 30_000) { exists("All Modules (26 screens)") }
+        // 2) Bottom "All" tab opens the module hub. Matched by text + click action:
+        // a plain text match can resolve to a non-clickable node and silently
+        // no-op (same failure NavigationTest had on the Games tab, run 47742141485).
+        rule.onNode(hasText("All") and hasClickAction()).performClick()
+        awaitConditionWithIdle(rule, "hub", timeoutMillis = 60_000) { exists("All Modules (26 screens)") }
         rule.onNodeWithText("All Modules (26 screens)").assertIsDisplayed()
 
         // 3) Scroll the hub list to the Benchmark row (row text is
         // "20.  Benchmark Center") and tap it.
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Benchmark Center", substring = true))
-        rule.onNodeWithText("Benchmark Center", substring = true).performClick()
+        rule.onNode(hasText("Benchmark Center", substring = true) and hasClickAction()).performClick()
 
         // 4) Benchmark screen: its "Run benchmark" button (or the honest
         // "Native engine unavailable" fallback label) only exists there.
