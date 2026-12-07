@@ -49,9 +49,10 @@ import java.util.TimeZone
  *    [GameEntity] directly through the repository, as before.
  *
  * One-shot platform queries (launchable apps, usage stats, foreground
- * package) run once in [init], which replaces the screen's `remember { }`
- * one-shot semantics with the ViewModel's longer lifetime: rotating or
- * navigating away and back no longer re-queries PackageManager.
+ * package) run once from [init] on Dispatchers.IO — never synchronously on
+ * the main thread — which replaces the screen's `remember { }` one-shot
+ * semantics with the ViewModel's longer lifetime: rotating or navigating
+ * away and back no longer re-queries PackageManager.
  */
 class GamesViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -121,10 +122,19 @@ class GamesViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
+        // Loaded ASYNCHRONOUSLY off the main thread: these are PackageManager /
+        // UsageStats binder queries whose latency is unbounded on slow devices
+        // (cold PackageManager caches on low-end emulators took >90s in CI,
+        // freezing the Game Library's first composition because ViewModels are
+        // constructed during composition on the main thread). The screen
+        // renders its loading/empty states first; the state properties below
+        // fill in when the queries return. Same one-shot semantics as before.
         val context: Context = getApplication()
-        launchableAll = loadLaunchableApps(context)
-        usage = UsageStatsHelper.queryForegroundApps(context, 7)
-        currentForegroundPackage = UsageStatsHelper.currentForegroundPackage(context)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            launchableAll = loadLaunchableApps(context)
+            usage = UsageStatsHelper.queryForegroundApps(context, 7)
+            currentForegroundPackage = UsageStatsHelper.currentForegroundPackage(context)
+        }
     }
 
     /**
